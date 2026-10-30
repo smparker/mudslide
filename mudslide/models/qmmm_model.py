@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
+import copy as cp
 from typing import Any
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 try:
     import openmm
@@ -31,19 +31,26 @@ class QMMM(ElectronicModel_):
         self._position = np.copy(mm_model._position)
 
         self._ndof_qm = qm_model.ndof
-        self._ndof_mm = mm_model.ndof - self._ndof_qm
         self._qm_atoms = list(range(self._ndof_qm // 3))
         self._nqm = len(self._qm_atoms)
 
         # update position for qm atoms, just in case they are different
         self._position[:self._ndof_qm] = qm_model._position
 
-        super().__init__(nstates=qm_model.nstates, ndof=mm_model.ndof)
+        super().__init__(nstates=qm_model.nstates,
+                         nparticles=mm_model.nparticles,
+                         ndims=3,
+                         atom_types=mm_model.atom_types)
+        self.mass = np.copy(mm_model.mass)
 
         if not self.check_qm_and_mm_regions(self._qm_atoms):
             raise ConfigurationError(
                 "QM atoms must have the same elements in the QM and MM models.")
         self.remove_qm_interactions(self._qm_atoms)
+
+        # excited states need the nonadiabatic couplings on the MM point charges as well
+        if self.nstates > 1:
+            self._qm_model.control.add_pcnac()  # type: ignore[attr-defined]
 
     def check_qm_and_mm_regions(self, qm_atoms: list[int]) -> bool:
         """Check to make sure that the atoms labelled QM
@@ -107,8 +114,6 @@ class QMMM(ElectronicModel_):
                         force.setParticleParameters(n, chg * 0, sig, eps)
 
                 # add exceptions for qm-qm nonbonded interactions
-                for n in range(force.getNumExceptions()):
-                    i, j, chgprod, sig, eps = force.getExceptionParameters(n)
                 for i in qm_atoms:
                     for j in range(i):
                         force.addException(i, j, 0, 1, 0, replace=True)
@@ -120,6 +125,10 @@ class QMMM(ElectronicModel_):
                 raise ConfigurationError(
                     f"Force {force.__class__.__name__} not supported in QM/MM model."
                 )
+
+        # An OpenMM Context copies the System when it is created, so the changes above only
+        # take effect in a new Context.
+        self._mm_model._build_simulation()  # type: ignore[attr-defined]
 
     def compute(self,
                 X: np.ndarray,
@@ -136,21 +145,82 @@ class QMMM(ElectronicModel_):
         only_mm_charges = self._mm_model._charges[self._nqm:]  # type: ignore[attr-defined]
         self._qm_model.control.add_point_charges(  # type: ignore[attr-defined]
             only_mm_xyz.reshape(-1, 3), only_mm_charges)
-        self._qm_model.compute(qmxyz)
+        self._qm_model.compute(qmxyz,
+                               couplings=couplings,
+                               gradients=gradients,
+                               reference=reference)
 
-        self._hamiltonian = self._mm_model.hamiltonian + self._qm_model.hamiltonian
+        # the MM model has a single "state", so its energy is a constant shift
+        self._hamiltonian = (self._qm_model.hamiltonian +
+                             self._mm_model.hamiltonian[0, 0] * np.eye(self.nstates))
+        self.energies = np.diag(self._hamiltonian).copy()
 
-        mmforce = self._mm_model._force
-        qmforce = self._qm_model._force
+        self._stitch()
+
+    def _stitch(self) -> None:
+        """Combine forces and couplings from the QM model, the QM point charge data, and MM
+
+        Forces on QM atoms come from the QM model, and forces on MM atoms are the MM force
+        plus the (state dependent) force of the QM density on the point charges. Derivative
+        couplings are zero except on the QM atoms and the point charges.
+        """
+        qm: Any = self._qm_model
+        nqm = self._ndof_qm
+
         self._force = np.zeros([self.nstates, self.ndof])
+        self._force[:, :] = self._mm_model._force
+        self._force[:, :nqm] += qm._force
+        self._forces_available = np.copy(qm._forces_available)
+        if qm._pc_force is not None:
+            self._force[:, nqm:] += qm._pc_force
+            self._forces_available &= qm._pc_forces_available
+        else:
+            self._forces_available[:] = False
 
-        self._force[:, :] = mmforce
-        self._force[:, :self._ndof_qm] += qmforce
-        self._forces_available = self._qm_model._forces_available
+        self._derivative_coupling = np.zeros([self.nstates, self.nstates, self.ndof])
+        self._derivative_couplings_available = np.eye(self.nstates, dtype=bool)
+        if self.nstates > 1 and hasattr(qm, "_derivative_coupling"):
+            self._derivative_coupling[:, :, :nqm] = qm._derivative_coupling
+            available = np.copy(qm._derivative_couplings_available)
+            if qm._pc_derivative_coupling is not None:
+                self._derivative_coupling[:, :, nqm:] = qm._pc_derivative_coupling
+                available &= qm._pc_derivative_couplings_available | np.eye(self.nstates,
+                                                                          dtype=bool)
+            else:
+                available[:] = np.eye(self.nstates, dtype=bool)
+            self._derivative_couplings_available = available
 
-        a, b, qm_on_mm_force = self._qm_model.control.read_point_charge_gradients()  # type: ignore[attr-defined]
-        self._force[:, self._ndof_qm:] -= qm_on_mm_force.reshape(1, -1)
+    def compute_additional(self, couplings: Any = None, gradients: Any = None) -> None:
+        """Compute missing gradients/couplings at the current geometry
+
+        The QM model does the work (it knows which Turbomole modules to rerun) and the
+        results are stitched together with the MM data again.
+        """
+        needed_g = self._needed_gradients(gradients)
+        needed_c = self._needed_couplings(couplings)
+        if not needed_g and not needed_c:
+            return
+
+        self._qm_model.compute_additional(couplings=needed_c, gradients=needed_g)
+        self._stitch()
+
+        still_g = self._needed_gradients(needed_g)
+        still_c = self._needed_couplings(needed_c)
+        if still_g or still_c:
+            raise ConfigurationError(
+                f"QM/MM could not compute gradients={still_g}, couplings={still_c}")
 
     def clone(self) -> QMMM:
-        """Return a copy of the QMMM object"""
-        return QMMM(self._qm_model.clone(), self._mm_model.clone())
+        """Return a copy of the QMMM object that owns its own QM and MM resources
+
+        The submodels are cloned (a new Turbomole work directory and a new OpenMM context)
+        rather than rebuilding through __init__, because the MM system has already had the
+        QM interactions removed.
+        """
+        out = cp.copy(self)
+        out._qm_model = self._qm_model.clone()
+        out._mm_model = self._mm_model.clone()
+        for key, val in vars(out).items():
+            if isinstance(val, np.ndarray):
+                setattr(out, key, np.copy(val))
+        return out

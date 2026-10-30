@@ -105,30 +105,36 @@ def test_get_gs_ex_properties(tm_es_setup):
     ref_times = [0, 1, 2]
     states = [0, 1, 2, 3]
 
-    # Small differences between Turbomole versions grow along the trajectory. The reference is
-    # from V7-7-1, and forces in the last step differ by 1e-6 in a build from October 2026.
+    # The reference was generated on a different platform/build of Turbomole. Converged SCF and
+    # response equations agree between builds to about 1e-6 in the forces, and the errors
+    # propagate into the dynamics (positions at t=2 by ~1e-7). The tolerances are about an order
+    # of magnitude above the differences seen between builds, and far below any real change.
     for t in ref_times:
         available = results[1][t]["electronics"]["forces_available"]
         for s in states:
             assert results[1][t]["electronics"]["hamiltonian"][s][s] == pytest.approx(
-                refs[t]["electronics"]["hamiltonian"][s][s], abs=1e-8)
+                refs[t]["electronics"]["hamiltonian"][s][s], abs=1e-7)
 
             if available[s]:
-                np.testing.assert_almost_equal(results[1][t]["electronics"]["force"][s],
-                                               refs[t]["electronics"]["force"][s],
-                                               decimal=5)
+                np.testing.assert_allclose(results[1][t]["electronics"]["force"][s],
+                                           refs[t]["electronics"]["force"][s],
+                                           rtol=0, atol=1e-5)
 
     for t in ref_times:
-        np.testing.assert_almost_equal(results[1][t]["density_matrix"], refs[t]["density_matrix"],  decimal=7)
-        np.testing.assert_almost_equal(results[1][t]["position"], refs[t]["position"], decimal=6)
-        np.testing.assert_almost_equal(results[1][t]["velocity"], refs[t]["velocity"], decimal=7)
+        np.testing.assert_allclose(results[1][t]["density_matrix"], refs[t]["density_matrix"],
+                                   rtol=0, atol=1e-6)
+        np.testing.assert_allclose(results[1][t]["position"], refs[t]["position"],
+                                   rtol=0, atol=1e-6)
+        np.testing.assert_allclose(results[1][t]["velocity"], refs[t]["velocity"],
+                                   rtol=0, atol=1e-6)
 
     for t in ref_times:
         for s1 in states:
             for s2 in range(s1, 3):
-                np.testing.assert_almost_equal(results[1][t]["electronics"]["derivative_coupling"][s1][s2],
-                                               refs[t]["electronics"]["derivative_coupling"][s1][s2],
-                                               decimal=6)
+                np.testing.assert_allclose(
+                    results[1][t]["electronics"]["derivative_coupling"][s1][s2],
+                    refs[t]["electronics"]["derivative_coupling"][s1][s2],
+                    rtol=0, atol=1e-5)
 
 
 def test_ridft_convergence_failure(tm_es_setup):

@@ -66,7 +66,7 @@ class TestQMMM:
         ff = openmm.app.ForceField('amoeba2018.xml')
         system = ff.createSystem(modeller.topology, nonbondedMethod=openmm.app.NoCutoff,
                 constraints=None, rigidWater=False, removeCMMotion=False)
-        with pytest.raises(ValueError):
+        with pytest.raises(mudslide.exceptions.ConfigurationError):
             mm = mudslide.models.OpenMM(modeller, ff, system)
 
     def test_raise_on_cmmotion(self):
@@ -82,7 +82,7 @@ class TestQMMM:
                 constraints=None, rigidWater=False, removeCMMotion=True)
         mm = mudslide.models.OpenMM(modeller, ff, system)
 
-        with pytest.raises(ValueError) as excinfo:
+        with pytest.raises(mudslide.exceptions.ConfigurationError) as excinfo:
             qmmm = mudslide.models.QMMM(qm, mm)
 
         assert "removeCMMotion=False" in str(excinfo.value)
@@ -121,8 +121,48 @@ class TestQMMM:
 
         qmmm.compute(qmmm._position)
 
-        Eref = -76.29937888
+        Eref = -76.30619559
         Fref = np.loadtxt('force.txt')
 
         assert np.isclose(qmmm.hamiltonian[0,0], Eref)
         assert np.allclose(qmmm.force(), Fref, atol=1e-4)
+
+    def test_mm_context_excludes_qm_interactions(self):
+        """The MM model must not include QM-QM terms or the QM charges
+
+        An OpenMM Context copies the System when it is created, so removing interactions from
+        the System has to be followed by building a new Context.
+        """
+        qm = mudslide.models.TMModel([0])
+        pdb_qm = openmm.app.PDBFile('water_qm.pdb')
+
+        modeller = openmm.app.Modeller(pdb_qm.topology, pdb_qm.positions)
+        pdb_mm = openmm.app.PDBFile('water_five.pdb')
+        modeller.add(pdb_mm.topology, pdb_mm.positions)
+
+        ff = openmm.app.ForceField('amber14-all.xml', 'amber14/tip3pfb.xml')
+        system = ff.createSystem(modeller.topology, nonbondedMethod=openmm.app.NoCutoff,
+                constraints=None, rigidWater=False, removeCMMotion=False)
+        mm = mudslide.models.OpenMM(modeller, ff, system)
+        qmmm = mudslide.models.QMMM(qm, mm)
+
+        mm.compute(qmmm._position)
+
+        # same (modified) system, new context
+        context = openmm.Context(mm._system, openmm.VerletIntegrator(0.001),
+                                 openmm.Platform.getPlatformByName("Reference"))
+        context.setPositions(mm._convert_au_position_to_openmm(qmmm._position))
+        energy = mm._convert_energy_to_au(context.getState(getEnergy=True).getPotentialEnergy())
+        assert np.isclose(mm.energies[0], energy, atol=1e-10)
+
+        # What is left is the MM waters alone plus the QM-MM Lennard-Jones interaction, which
+        # stays in the MM model. The QM water's own force field terms and its charges are
+        # gone: with them the MM energy is 7e-3 Eh lower than the 5 waters, now only 4e-5.
+        mm_only = ff.createSystem(pdb_mm.topology, nonbondedMethod=openmm.app.NoCutoff,
+                constraints=None, rigidWater=False, removeCMMotion=False)
+        context = openmm.Context(mm_only, openmm.VerletIntegrator(0.001),
+                                 openmm.Platform.getPlatformByName("Reference"))
+        context.setPositions(mm._convert_au_position_to_openmm(qmmm._position[9:]))
+        energy_mm_only = mm._convert_energy_to_au(
+            context.getState(getEnergy=True).getPotentialEnergy())
+        assert abs(mm.energies[0] - energy_mm_only) < 5e-4

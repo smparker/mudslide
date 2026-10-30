@@ -8,7 +8,7 @@ $excitation log=true
  hist=none
  current=  1
  maxlog= 256
-$nacme pseudo do_etf
+$nacme pseudo etf
 $currentstate 3
 $exopt all
 $active

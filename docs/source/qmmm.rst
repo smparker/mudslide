@@ -5,8 +5,8 @@ This section briefly describes how to run nonadiabatic molecular dynamics
 (NAMD) simulations with mudslide using a QM/MM setup where
 Turbomole provides the QM engine and OpenMM provides the MM engine.
 
-.. warning::
-   This is a work in progress. Expect it to be incorrect.
+Working examples are in ``examples/qmmm_h2o_ground`` (ground state single point and
+dynamics) and ``examples/qmmm_h2o_fssh`` (surface hopping).
 
 This page is assuming you are already somewhat familiar with the
 python interface of OpenMM.
@@ -56,7 +56,7 @@ them to make a ``QMMM`` object.
     mm = mudslide.models.OpenMM(modeller, ff, system)
 
     qmmm = mudslide.models.QMMM(qm, mm)
-    momenta = mudslide.math.boltzmann_velocities(qmmm._mass, 300) # generate boltzmann momenta
+    momenta = mudslide.math.boltzmann_velocities(qmmm.mass, temperature=300.0, coords=positions) # generate boltzmann momenta
 
     log = mudslide.YAMLTrace() # log trajectory using YAML files
     traj = mudslide.SurfaceHoppingMD(qmmm, # run using turbomole model
@@ -70,11 +70,40 @@ them to make a ``QMMM`` object.
                                  )
     results = traj.simulate()
 
+Excited states
+--------------
+For surface hopping, the QM calculation must provide gradients and derivative couplings that
+include the electrostatic embedding. Mudslide adds ``pcnac`` to ``$nacme`` in the Turbomole
+control file, so ``egrad`` writes the state-specific gradients and the nonadiabatic coupling
+vectors on the MM point charges (``exgradient`` and ``nacvector`` blocks in
+``$point_charge_gradients``). This requires a version of Turbomole with point charge
+couplings in ``egrad``. The forces and couplings of the ``QMMM`` object are then the sum of the QM
+part, the MM force field, and the point charge part, and each state has its own force on the MM
+atoms. As a check, the forces and couplings summed over all atoms vanish.
+
+Using the host installation
+---------------------------
+To use a Turbomole installation on the host rather than a command prefix (for example from
+the config file), set ``TURBODIR`` and put ``$TURBODIR/scripts`` and the binaries on ``PATH``, and
+set an empty prefix so that the config file is ignored:
+
+.. code-block:: bash
+
+    export MUDSLIDE_TURBOMOLE_PREFIX=
+
 Limitations
 -----------
 
 * QM region and MM region must not be bonded at all (i.e., MM should probably only be solvent)
 
-Advice
-------
-Be very wary.
+* ``QMMM.clone()`` creates a new Turbomole work directory and a new OpenMM context for the
+  copy. It is not safe to call from several threads at once, because the work directory name is
+  chosen by looking for an unused name before the directory is created.
+
+* The MM force field is still used between the QM and MM regions for the Lennard-Jones
+  interaction. The QM atoms keep their van der Waals parameters, but have no charge and no
+  bonded terms in the MM model.
+
+* Use a fine enough integration grid for excited states (``gridsize 4`` with
+  ``weight derivatives`` under ``$dft``). With a coarse m-grid such as ``m3`` the TDDFT gradient is inconsistent with the
+  energy by about 1e-3 Eh/bohr, and energy is not conserved well in dynamics.
