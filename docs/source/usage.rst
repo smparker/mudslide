@@ -6,6 +6,7 @@ Usage
    :caption: Contents:
 
    turbomole
+   yucca
    openmm
    qmmm
    custom_models

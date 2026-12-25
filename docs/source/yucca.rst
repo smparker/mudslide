@@ -1,0 +1,128 @@
+NAMD using yucca
+================
+
+This section describes how to run nonadiabatic molecular dynamics (NAMD)
+with mudslide using yucca as a QM engine. yucca runs in the same process
+as mudslide, through its Python module.
+
+.. warning::
+   This is a work in progress. Expect some kinks.
+
+Build yucca's Python module
+---------------------------
+The module is not part of a default build of yucca. Configure yucca with
+``-DYUCCA_ENABLE_PYTHON=ON``, using Python 3.12 or newer, as its building
+guide describes. Then add the folder of the module to ``PYTHONPATH``:
+
+.. code-block:: bash
+
+    export PYTHONPATH=/path/to/yucca/build/python:$PYTHONPATH
+    python -c "import yucca; print(yucca.__version__)"
+
+Everything else in mudslide works without it.
+
+
+Write an input for yucca
+------------------------
+The ``pes:`` block of a yucca input says which states mudslide gets, and
+which calculations give them at each step. This one is for the ground state
+and the first two excited singlets of water, using TDA:
+
+.. code-block:: yaml
+
+    pes:
+      step: [scf, tda]
+      states: [0, 1, 2]
+
+    scf:
+      method: scf
+      molecule: water.xyz
+      basis: def2-svp
+      df-basis: def2-svp-jkfit
+      dft:
+        functional: pbe0
+
+    tda:
+      method: tda
+      nstates: 4
+
+State 0 is the ground state. The states of the model are numbered in the
+order of the ``states`` list, so ``states: [1]`` gives a model with one
+state, for adiabatic dynamics on S1. yucca finds ``water.xyz`` relative to
+the directory in which Python runs.
+
+
+Load YuccaModel class
+---------------------
+Next, set up a python script that creates a YuccaModel and runs the
+simulation:
+
+.. code-block:: python
+
+    import mudslide
+
+    model = mudslide.models.YuccaModel("water.yml")
+    positions = model._position # start from the geometry in the input
+    velocities = mudslide.math.boltzmann_velocities(model.mass, 300)
+
+    log = mudslide.YAMLTrace() # log trajectory using YAML files
+    traj = mudslide.SurfaceHoppingMD(model, # run using yucca model
+                                     positions, # start at position from the input
+                                     velocities, # use boltzmann velocities
+                                     2, # start on 2nd excited state
+                                     tracer=log, # use yaml log
+                                     dt=10, # 10 a.u. time step
+                                     max_steps=40)
+    results = traj.simulate()
+
+``examples/water_fssh_yucca`` has the files of a complete run.
+
+yucca uses all cores unless the ``threads`` argument or the environment
+variable ``YUCCA_NUM_THREADS`` says otherwise. The number is the same for
+all models in one process.
+
+
+Running many trajectories
+-------------------------
+The history of a trajectory (the orbitals that the next step starts from,
+and the signs of the states) travels with its electronics, not with the
+model. So one model can serve any number of trajectories in one process,
+which is how ``BatchedTraj`` and even sampling use it.
+
+To run trajectories at the same time, start several processes. Each makes
+its own model, with its own work directory: ``run_yucca-0``,
+``run_yucca-1``, and so on.
+
+
+Managing yucca output files
+---------------------------
+The output of yucca goes to the work directory of the model. That of making the
+model is ``yucca.reference``. Each later calculation writes to ``yucca.current``,
+which is renamed when it is done. The ``keep_output`` parameter controls how
+many of these files are kept, as it does for ``TMModel``:
+
+* ``keep_output=0`` (default) — rename ``yucca.current`` to ``yucca.last``
+  after each step. Only the most recent output is preserved.
+* ``keep_output=-1`` — keep all outputs. Each step produces a numbered file
+  (``yucca.1``, ``yucca.2``, ...), and one more when it computes another force
+  after a hop.
+* ``keep_output=N`` (positive integer) — keep the last *N* outputs. Older
+  numbered files are deleted automatically.
+
+The trace also records how yucca computed each step. In the YAML log this is
+the ``record`` of the ``electronics``: the starting orbitals that converged
+and their iterations, the squared overlap of each state with the state that it
+continues from the step before, and yucca's warnings.
+
+
+Advice
+------
+
+*  A step starts from orbitals extrapolated from the last few steps. If it does
+   not converge, yucca tries again from the orbitals of the last step, and then
+   from scratch. When all of that fails, the run stops with a
+   ``mudslide.exceptions.ConvergenceError`` that names the output file.
+
+*  TDA and TDDFT describe crossings between excited states, but not those with
+   the ground state. Use ``forced_hop_threshold`` to end up on the ground state
+   when the gap closes, as in the example.
