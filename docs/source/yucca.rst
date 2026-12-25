@@ -96,11 +96,11 @@ its own model, with its own work directory: ``run_yucca-0``,
 
 Restarting a trajectory
 -----------------------
-The model writes a recent step to ``checkpoint.yml`` in its work directory:
-the first one, and then every fifth. The ``checkpoint_every`` parameter sets
-another number, or 0 for no checkpoints. A trajectory that was stopped, or
-whose job was killed, goes on from the end of its trace with a model that
-reads the checkpoint:
+The model writes each step to ``checkpoint.yml`` in its work directory, over
+the step before. This happens in the background, while the trajectory goes on.
+With ``checkpoint_every=N`` the model writes only every Nth step, and with 0
+none. A trajectory that was stopped, or whose job was killed, goes on from the
+end of its trace with a model that reads the checkpoint:
 
 .. code-block:: python
 
@@ -121,9 +121,9 @@ The checkpoint is there for the signs of the states. They are arbitrary, but
 the density matrix in the trace goes with those that the trajectory had. With
 ``restart_from``, the states take their signs from the checkpoint. Without it
 they take them from the geometry in the input, and the populations may go on
-differently than without the interruption. The same can happen when the
-trajectory has passed an avoided crossing since the checkpoint.
-``checkpoint_every=1`` rules that out.
+differently than without the interruption. With ``checkpoint_every=N``, the
+same can happen when the trajectory has passed an avoided crossing since the
+checkpoint.
 
 The new model has its own work directory, here ``run_yucca-1``, and writes its
 checkpoints there. A second restart reads ``run_yucca-1/checkpoint.yml``.

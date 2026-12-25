@@ -233,12 +233,14 @@ def test_work_directories(make_model, tmp_path):
         step = m.update(m._position + MOVE, gradients=[], couplings=[])
         step.compute_additional(gradients=[0], couplings=[])
         step.update(m._position, electronics=step, gradients=[], couplings=[])
+    sys.modules["yucca"].finish_saves()
     files = [sorted(os.listdir(m.workdir)) for m in models]
     assert files == [["checkpoint.yml", "yucca.last", "yucca.reference"],
                      ["checkpoint.yml", "yucca.1", "yucca.2", "yucca.3", "yucca.reference"],
                      ["checkpoint.yml", "yucca.2", "yucca.3", "yucca.reference"],
                      ["checkpoint.yml", "yucca.2", "yucca.3"]]
     assert "at step 1 of its path" in (clone.workdir / "yucca.3").read_text()
+    assert all("\n  step: 1\n" in (m.workdir / "checkpoint.yml").read_text() for m in models)
 
 
 def test_not_converged(make_model, tmp_path):

@@ -70,8 +70,8 @@ class YuccaModel(ElectronicModel_):
         only, as ``yucca.last``; -1 for all of them, as ``yucca.1``, ``yucca.2``, ...; N for the
         last N of these.
     checkpoint_every : int, optional
-        How often to write ``checkpoint.yml`` to the work directory, for a restart: at the first
-        step, and then at every fifth one by default; 0 for never
+        How often to write ``checkpoint.yml`` to the work directory, for a restart: at every step
+        by default; N for the first step and then every Nth; 0 for never
     restart_from : str or Path, optional
         The ``checkpoint.yml`` of an earlier run, whose trajectory goes on with this model: its
         first step takes over the signs of the states from there. Without it, the first step takes
@@ -90,7 +90,7 @@ class YuccaModel(ElectronicModel_):
                  run_dir: str = ".",
                  workdir_stem: str = "run_yucca",
                  keep_output: int = 0,
-                 checkpoint_every: int = 5,
+                 checkpoint_every: int = 1,
                  restart_from: str | Path | None = None) -> None:
         yucca = _load_yucca()
         if restart_from is not None and not Path(restart_from).is_file():
@@ -212,12 +212,16 @@ class YuccaModel(ElectronicModel_):
         self.step_overlap = point.step_overlap
 
     def _save_checkpoint(self) -> None:
-        """Write checkpoint.yml, if there is none yet or as often as checkpoint_every says"""
+        """Write checkpoint.yml, if there is none yet or as often as checkpoint_every says
+
+        yucca writes it while the trajectory goes on. If it cannot, the next checkpoint raises the
+        error.
+        """
         checkpoint = self.workdir / "checkpoint.yml"
         every = self.checkpoint_every
         if every > 0 and (self._reference.step % every == 0 or
                           not checkpoint.exists()):
-            self._reference.save(checkpoint)
+            self._reference.save(checkpoint, background=True)
 
     def _rename_output(self) -> None:
         """Rename yucca.current, and remove older outputs, as keep_output says"""
