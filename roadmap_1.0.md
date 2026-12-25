@@ -26,7 +26,7 @@ Mudslide is a Python nonadiabatic molecular dynamics library at version 0.12.0. 
 ### Medium Priority (would strengthen the package)
 
 - **Trivial crossing / state reordering detection**: Near conical intersections, adiabatic state ordering can swap between timesteps. No detection or handling mechanism exists. At minimum, add a warning; ideally, implement overlap-based state tracking (some infrastructure exists in `DiabaticModel_` phase fixing but not for ab initio models).
-- **Generalize AFSSH beyond 2 states**: The collapse equation is hardcoded for 2 states (now raises `NotImplementedError`). The Subotnik group has published multi-state generalizations.
+- **Generalize AFSSH beyond 2 states**: Done. The 2012 and 2016 (default) versions work for any number of states; only `afssh_version="2011"` is limited to 2.
 
 ### Lower Priority (nice to have for 1.0)
 
@@ -90,5 +90,5 @@ Mudslide is a Python nonadiabatic molecular dynamics library at version 0.12.0. 
 
 **If time permits:**
 
-5. Generalize AFSSH beyond 2 states
+5. ~~Generalize AFSSH beyond 2 states~~ (done)
 6. State reordering detection
