@@ -98,7 +98,8 @@ class TrajectoryMD(ABC):  # pylint: disable=too-many-instance-attributes
             electronics : object, optional
                 Initial electronic state object. Default is None.
             outcome_type : str, optional
-                Type of outcome to record (e.g., 'state'). Default is 'state'.
+                How to assign outcomes to electronic states: 'state' for the active state,
+                or 'populations' for the diagonal of the density matrix. Default is 'state'.
             weight : float, optional
                 Statistical weight of the trajectory. Default is 1.0.
             restarting : bool, optional
@@ -145,6 +146,9 @@ class TrajectoryMD(ABC):  # pylint: disable=too-many-instance-attributes
             model, options)  # type: ignore[assignment]
 
         self.outcome_type = options.get("outcome_type", "state")
+        if self.outcome_type not in ["state", "populations"]:
+            raise ConfigurationError(
+                "outcome_type accepts only \"state\" or \"populations\" options")
 
         ss = options.get("seed_sequence", None)
         self.seed_sequence = ss if isinstance(ss, np.random.SeedSequence) \

@@ -1,12 +1,13 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""Tests for the force and energy conservation in Ehrenfest dynamics"""
+"""Tests for the force, energy conservation, and outcomes in Ehrenfest dynamics"""
 
 import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
 import mudslide
+from mudslide.exceptions import ConfigurationError
 from mudslide.surface_hopping_propagator import SHVVPropagator
 
 MODELS = mudslide.models.scattering_models
@@ -146,3 +147,39 @@ def test_time_step_similar_to_coherence_period():
 
     # without averaging, the force has the density matrix from the start of the step
     assert drift() < 0.2 * drift(SHVVPropagator())
+
+
+@pytest.mark.parametrize("trace_type", ["memory", "yaml"])
+def test_batch_outcomes_are_populations(trace_type, tmp_path):
+    """the active state never changes, so it says nothing about the outcome"""
+    options = {"location": str(tmp_path)} if trace_type == "yaml" else {}
+    batch = mudslide.BatchedTraj(
+        MODELS["simple"](),
+        mudslide.TrajGenConst(np.array([-5.0]), np.array([0.0075]), 0),
+        trajectory_type=mudslide.Ehrenfest,
+        samples=2,
+        dt=10,
+        bounds=[[-6.0], [6.0]],
+        tracemanager=mudslide.TraceManager(trace_type, trace_kwargs=options))
+    results = batch.compute()
+
+    populations = np.diag(results[0][-1]["density_matrix"]).real
+    assert 0.1 < populations[1] < 0.9
+    assert results[0][-1]["position"][0] > 0.0
+    np.testing.assert_allclose(results.outcomes, np.array([[0.0, 0.0], populations]).T)
+    np.testing.assert_allclose(results.counts().sum(), 2.0)
+
+
+def test_outcome_type_for_surface_hopping():
+    """surface hopping counts active states, unless asked for populations"""
+    options = {"rho0": np.diag([0.25, 0.75]).astype(complex), "state0": 1, "dt": 1,
+               "max_steps": 1}
+    for outcome_type, expected in ((None, [0.0, 1.0]), ("populations", [0.25, 0.75])):
+        if outcome_type is not None:
+            options["outcome_type"] = outcome_type
+        traj = mudslide.SurfaceHoppingMD(MODELS["simple"](), [9.0], [0.0], **options)
+        np.testing.assert_allclose(traj.simulate().outcome()[:, 1], expected, atol=1e-6)
+
+    options["outcome_type"] = "invalid"
+    with pytest.raises(ConfigurationError, match="outcome_type"):
+        mudslide.SurfaceHoppingMD(MODELS["simple"](), [9.0], [0.0], **options)

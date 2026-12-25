@@ -337,6 +337,8 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
         out["zeta"] = float(self.zeta)
         if self.hopping_method in ["cumulative", "cumulative_integrated"]:
             out["prob_cum"] = float(self.prob_cum)
+        if self.outcome_type != "state":
+            out["outcome_type"] = self.outcome_type  # read by the trace to get outcomes
         return out
 
     def potential_energy(self,
