@@ -69,6 +69,13 @@ class YuccaModel(ElectronicModel_):
         Which outputs of yucca to keep in the work directory: 0, the default, for the last one
         only, as ``yucca.last``; -1 for all of them, as ``yucca.1``, ``yucca.2``, ...; N for the
         last N of these.
+    checkpoint_every : int, optional
+        How often to write ``checkpoint.yml`` to the work directory, for a restart: at the first
+        step, and then at every fifth one by default; 0 for never
+    restart_from : str or Path, optional
+        The ``checkpoint.yml`` of an earlier run, whose trajectory goes on with this model: its
+        first step takes over the signs of the states from there. Without it, the first step takes
+        them from the geometry of the input.
 
     Attributes
     ----------
@@ -82,11 +89,16 @@ class YuccaModel(ElectronicModel_):
                  threads: int | None = None,
                  run_dir: str = ".",
                  workdir_stem: str = "run_yucca",
-                 keep_output: int = 0) -> None:
+                 keep_output: int = 0,
+                 checkpoint_every: int = 5,
+                 restart_from: str | Path | None = None) -> None:
         yucca = _load_yucca()
+        if restart_from is not None and not Path(restart_from).is_file():
+            raise FileNotFoundError(f"There is no checkpoint {restart_from}")
         self.run_dir = run_dir
         self.workdir_stem = workdir_stem
         self.keep_output = keep_output
+        self.checkpoint_every = checkpoint_every
         self.workdir = self._new_workdir()
 
         output = self.workdir / "yucca.reference"
@@ -94,15 +106,21 @@ class YuccaModel(ElectronicModel_):
             self._pes = yucca.PotentialEnergySurface(input_file,
                                                      threads=threads,
                                                      output=output)
+        checkpoint = None
+        if restart_from is not None:
+            checkpoint = self._pes.restore(restart_from,
+                                           output=self.workdir /
+                                           "yucca.restored")
 
         elements = self._pes.elements
         super().__init__(representation="adiabatic",
                          nstates=self._pes.nstates,
                          ndims=3,
                          nparticles=self._pes.natoms,
-                         atom_types=elements)
+                         atom_types=elements,
+                         reference=checkpoint)
         self.mass = np.repeat([masses[e] for e in elements], 3) * amu_to_au
-        self._position = self._pes.reference.positions
+        self._position = (checkpoint or self._pes.reference).positions
         self.energies = np.zeros(self.nstates)
         self.step_overlap: np.ndarray | None = None
 
@@ -150,6 +168,7 @@ class YuccaModel(ElectronicModel_):
                                       previous=reference,
                                       output=output)
         self._use(point)
+        self._save_checkpoint()
 
     def compute_additional(self,
                            couplings: Any = None,
@@ -191,6 +210,14 @@ class YuccaModel(ElectronicModel_):
         self._derivative_coupling = point.couplings
         self._derivative_couplings_available = point.couplings_available
         self.step_overlap = point.step_overlap
+
+    def _save_checkpoint(self) -> None:
+        """Write checkpoint.yml, if there is none yet or as often as checkpoint_every says"""
+        checkpoint = self.workdir / "checkpoint.yml"
+        every = self.checkpoint_every
+        if every > 0 and (self._reference.step % every == 0 or
+                          not checkpoint.exists()):
+            self._reference.save(checkpoint)
 
     def _rename_output(self) -> None:
         """Rename yucca.current, and remove older outputs, as keep_output says"""

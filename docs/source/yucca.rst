@@ -94,6 +94,41 @@ its own model, with its own work directory: ``run_yucca-0``,
 ``run_yucca-1``, and so on.
 
 
+Restarting a trajectory
+-----------------------
+The model writes a recent step to ``checkpoint.yml`` in its work directory:
+the first one, and then every fifth. The ``checkpoint_every`` parameter sets
+another number, or 0 for no checkpoints. A trajectory that was stopped, or
+whose job was killed, goes on from the end of its trace with a model that
+reads the checkpoint:
+
+.. code-block:: python
+
+    import mudslide
+
+    model = mudslide.models.YuccaModel(
+        "water.yml", restart_from="run_yucca-0/checkpoint.yml")
+    log = mudslide.load_log("traj-0.yaml")
+    traj = mudslide.SurfaceHoppingMD.restart(model, log, max_steps=80)
+    results = traj.simulate()
+
+The positions, velocities, density matrix, active state and time step come
+from the trace. Other options, such as ``forced_hop_threshold``, are not in
+it and have to be given again. ``max_steps`` counts the steps before the
+restart too.
+
+The checkpoint is there for the signs of the states. They are arbitrary, but
+the density matrix in the trace goes with those that the trajectory had. With
+``restart_from``, the states take their signs from the checkpoint. Without it
+they take them from the geometry in the input, and the populations may go on
+differently than without the interruption. The same can happen when the
+trajectory has passed an avoided crossing since the checkpoint.
+``checkpoint_every=1`` rules that out.
+
+The new model has its own work directory, here ``run_yucca-1``, and writes its
+checkpoints there. A second restart reads ``run_yucca-1/checkpoint.yml``.
+
+
 Managing yucca output files
 ---------------------------
 The output of yucca goes to the work directory of the model. That of making the

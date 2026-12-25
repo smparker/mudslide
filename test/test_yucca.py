@@ -158,8 +158,70 @@ def test_surface_hopping(make_model, tmp_path):
     assert copied.electronics._reference is traj.electronics._reference
 
 
+def test_restart(make_model, tmp_path):
+    """A trajectory goes on from its trace and a checkpoint as if it had never stopped
+
+    It starts after the molecule has made half a turn about its axis. The states that followed the
+    turn have other signs there than those of a new trajectory, which follow the input geometry.
+    """
+    model = make_model(checkpoint_every=7)
+    x0 = model._position.reshape(3, 3)
+    step = None
+    for angle in np.linspace(0.0, np.pi, 7):
+        c, s = np.cos(angle), np.sin(angle)
+        turned = (x0 @ np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])).flatten()
+        step = model.update(turned, electronics=step)
+    new = model.update(turned, gradients=[], couplings=[(0, 1)])
+    assert np.allclose(new.derivative_coupling(0, 1), -step.derivative_coupling(0, 1), atol=1e-6)
+
+    velocity = np.array([0.0, 0.0, -2.0e-4, 1.0e-3, 0.0, 1.5e-3, -5.0e-4, 0.0, 1.0e-3])
+    amplitudes = np.array([0.6, 0.0, 0.8], dtype=np.complex128)
+
+    def run(name, max_time):
+        traj = mudslide.SurfaceHoppingMD(model,
+                                         turned,
+                                         velocity,
+                                         np.outer(amplitudes, amplitudes),
+                                         state0=2,
+                                         electronics=step,
+                                         tracer=mudslide.YAMLTrace(name, location=str(tmp_path)),
+                                         dt=10.0,
+                                         max_time=max_time,
+                                         zeta_list=[1.0],
+                                         report_every=0)
+        traj.simulate()
+        return traj
+
+    whole = run("whole", 50.0)
+    stopped = run("stopped", 30.0)
+    assert stopped.electronics._reference.step == 9
+
+    # the checkpoint is that of step 7, two steps before the last one of the trace
+    model = make_model(checkpoint_every=0, restart_from=model.workdir / "checkpoint.yml")
+    assert model._reference.step == 7
+    trace = mudslide.load_log(tmp_path / "stopped-0.yaml")
+    restarted = mudslide.SurfaceHoppingMD.restart(model,
+                                                  trace,
+                                                  max_time=50.0,
+                                                  zeta_list=[1.0],
+                                                  report_every=0)
+    restarted.simulate()
+    assert restarted.time == whole.time
+    assert np.allclose(restarted.position, whole.position, rtol=0.0, atol=1e-8)
+    assert np.allclose(restarted.velocity, whole.velocity, rtol=0.0, atol=1e-9)
+    assert np.allclose(restarted.rho, whole.rho, rtol=0.0, atol=1e-6)
+    assert sorted(os.listdir(model.workdir)) == ["yucca.last", "yucca.reference", "yucca.restored"]
+
+    # a wrong name is an error before the model computes anything
+    before = sorted(os.listdir(tmp_path))
+    with pytest.raises(FileNotFoundError):
+        make_model(restart_from=tmp_path / "missing.yml")
+    assert sorted(os.listdir(tmp_path)) == before
+
+
 def test_work_directories(make_model, tmp_path):
-    """Each model and each clone has a directory of its own, with the outputs that keep_output says"""
+    """Each model and each clone has a directory of its own, with a checkpoint and the outputs that
+    keep_output says"""
     model = make_model()
     others = [make_model(keep_output=-1), make_model(keep_output=2)]
     clone = others[1].clone()
@@ -172,9 +234,10 @@ def test_work_directories(make_model, tmp_path):
         step.compute_additional(gradients=[0], couplings=[])
         step.update(m._position, electronics=step, gradients=[], couplings=[])
     files = [sorted(os.listdir(m.workdir)) for m in models]
-    assert files == [["yucca.last", "yucca.reference"],
-                     ["yucca.1", "yucca.2", "yucca.3", "yucca.reference"],
-                     ["yucca.2", "yucca.3", "yucca.reference"], ["yucca.2", "yucca.3"]]
+    assert files == [["checkpoint.yml", "yucca.last", "yucca.reference"],
+                     ["checkpoint.yml", "yucca.1", "yucca.2", "yucca.3", "yucca.reference"],
+                     ["checkpoint.yml", "yucca.2", "yucca.3", "yucca.reference"],
+                     ["checkpoint.yml", "yucca.2", "yucca.3"]]
     assert "at step 1 of its path" in (clone.workdir / "yucca.3").read_text()
 
 
