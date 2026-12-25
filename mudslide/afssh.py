@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Union, TYPE_CHECKING
+import warnings
+from typing import Any, Dict, TYPE_CHECKING
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from .exceptions import ComputeError, ConfigurationError
 from .util import is_string
@@ -22,6 +22,36 @@ if TYPE_CHECKING:
 
 IMAGINARY_NORM_TOLERANCE: float = 1e-10
 ZERO_DIVISION_FLOOR: float = 1e-10
+
+#: Settings that make up each published version of A-FSSH.
+AFSSH_VERSIONS: dict[str, dict[str, str]] = {
+    "2011": {
+        "augmented_moments": "matrix",
+        "collapse_rule": "2011",
+        "moments_after_hop": "shift",
+        "rescale_direction": "delP"
+    },
+    "2012": {
+        "augmented_moments": "matrix",
+        "collapse_rule": "2012",
+        "moments_after_hop": "zero",
+        "rescale_direction": "coupling"
+    },
+    "2016": {
+        "augmented_moments": "diagonal",
+        "collapse_rule": "2016",
+        "moments_after_hop": "zero",
+        "rescale_direction": "coupling"
+    },
+}
+
+#: Allowed values for each setting.
+AFSSH_SETTINGS: dict[str, list[str]] = {
+    "augmented_moments": ["matrix", "diagonal"],
+    "collapse_rule": ["2011", "2012", "2016"],
+    "moments_after_hop": ["shift", "zero"],
+    "rescale_direction": ["delP", "coupling"],
+}
 
 
 class AFSSHVVPropagator(Propagator_):
@@ -55,8 +85,6 @@ class AFSSHVVPropagator(Propagator_):
             traj.last_position = traj.position
             traj.position += traj.velocity * dt + 0.5 * acceleration * dt * dt
 
-            traj.advance_delR(traj.last_electronics, traj.electronics)  # type: ignore[arg-type]
-
             # calculate electronics at new position
             traj.last_electronics, traj.electronics = traj.electronics, traj.model.update(
                 traj.position,
@@ -67,12 +95,13 @@ class AFSSHVVPropagator(Propagator_):
             # Update velocity using Velocity Verlet
             last_acceleration = traj.force(traj.last_electronics) / traj.mass
             this_acceleration = traj.force(traj.electronics) / traj.mass
-            traj.last_velocity = traj.velocity
+            traj.last_velocity = traj.velocity.copy()  # velocity is updated in place
             traj.velocity += 0.5 * (last_acceleration + this_acceleration) * dt
 
             assert traj.last_electronics is not None
             assert traj.electronics is not None
-            traj.advance_delP(traj.last_electronics, traj.electronics)
+            # moments depend on the density matrix from before it is propagated
+            traj.advance_moments(traj.last_electronics, traj.electronics)
 
             # now propagate the electronic wavefunction to the new time
             traj.propagate_electronics(traj.last_electronics, traj.electronics,
@@ -127,21 +156,91 @@ class AFSSHPropagator(Propagator_):  # pylint: disable=abstract-method
 class AugmentedFSSH(SurfaceHoppingMD):
     """Augmented-FSSH (A-FSSH) dynamics, by Subotnik and coworkers.
 
-    Initial implementation based on original paper:
-      Subotnik, Shenvi JCP 134, 024105 (2011); doi: 10.1063/1.3506779
+    Several versions of A-FSSH have been published. The ``afssh_version`` option selects one:
+
+    - ``"2011"``: Subotnik, Shenvi JCP 134, 024105 (2011); doi: 10.1063/1.3506779.
+      Only for two electronic states.
+    - ``"2012"``: Landry, Subotnik JCP 137, 22A513 (2012); doi: 10.1063/1.4733675, and
+      erratum JCP 137, 229901 (2012).
+    - ``"2016"`` (default): Jain, Alguire, Subotnik JCTC 12, 5256 (2016);
+      doi: 10.1021/acs.jctc.6b00673. The only version that does not need off-diagonal
+      elements of the force matrix.
+
+    The versions differ in four settings, which can be overridden one at a time:
+
+    ===================== ========== ============ ============
+    option                2011       2012         2016
+    ===================== ========== ============ ============
+    ``augmented_moments`` "matrix"   "matrix"     "diagonal"
+    ``collapse_rule``     "2011"     "2012"       "2016"
+    ``moments_after_hop`` "shift"    "zero"       "zero"
+    ``rescale_direction`` "delP"     "coupling"   "coupling"
+    ===================== ========== ============ ============
+
+    The moments are always relative to those of the active state.
+
+    None of the versions reverse the velocity after frustrated hops by default. This is
+    controlled by the ``velocity_reversal`` option of SurfaceHoppingMD.
     """
 
     recognized_options = SurfaceHoppingMD.recognized_options + [
-        "augmented_integration"
-    ]
+        "augmented_integration", "afssh_version"
+    ] + list(AFSSH_SETTINGS)
 
     def __init__(self, *args: Any, **options: Any):
+        """Initialize an A-FSSH trajectory.
+
+        Parameters
+        ----------
+        *args : Any
+            Positional arguments of SurfaceHoppingMD.
+        **options : Any
+            Options of SurfaceHoppingMD, and the following:
+
+        Other Parameters
+        ----------------
+        afssh_version : str, optional
+            Published version to follow: "2011", "2012", or "2016". Default is "2016".
+        augmented_moments : str, optional
+            Whether to propagate the full "matrix" of moments, or an approximation that
+            keeps only its "diagonal". Default depends on afssh_version.
+        collapse_rule : str, optional
+            Collapse and reset rates: "2011", "2012", or "2016". See `gamma_collapse`.
+            Default depends on afssh_version.
+        moments_after_hop : str, optional
+            After a hop, "shift" the moments to be relative to the new active state, or set
+            them to "zero". Default depends on afssh_version.
+        rescale_direction : str, optional
+            Rescale momentum along the difference of "delP", or along the derivative
+            "coupling". Default depends on afssh_version.
+        augmented_integration : str, optional
+            Method to integrate the "matrix" moments: "exp" or "rk4". Default is
+            electronic_integration.
+        """
         options[
             'hopping_method'] = 'instantaneous'  # force instantaneous hopping
         SurfaceHoppingMD.__init__(self, *args, **options)
 
         self.augmented_integration = options.get(
             "augmented_integration", self.electronic_integration).lower()
+
+        version = str(options.get("afssh_version", "2016"))
+        if version not in AFSSH_VERSIONS:
+            raise ConfigurationError(
+                f"afssh_version should be one of {list(AFSSH_VERSIONS)}, not {version}")
+        settings = dict(AFSSH_VERSIONS[version])
+        for key, allowed in AFSSH_SETTINGS.items():
+            settings[key] = str(options.get(key, settings[key]))
+            if settings[key] not in allowed:
+                raise ConfigurationError(
+                    f"{key} should be one of {allowed}, not {settings[key]}")
+        self.augmented_moments = settings["augmented_moments"]
+        self.collapse_rule = settings["collapse_rule"]
+        self.moments_after_hop = settings["moments_after_hop"]
+        self.rescale_direction = settings["rescale_direction"]
+        if self.collapse_rule == "2011" and self.model.nstates != 2:
+            raise ConfigurationError(
+                "The 2011 collapse rule is only defined for two electronic states")
 
         self.delR = np.zeros(
             [self.model.ndof, self.model.nstates, self.model.nstates],
@@ -162,6 +261,66 @@ class AugmentedFSSH(SurfaceHoppingMD):
         """
         return None
 
+    def snapshot(self) -> Dict[str, Any]:
+        """Collect data from run for logging, including the moments.
+
+        Returns
+        -------
+        Dict[str, Any]
+            Dictionary with all data from current time step. If augmented_moments is
+            "diagonal", delR and delP only contain the diagonal, with shape (ndof, nstates).
+        """
+        out = super().snapshot()
+        states = range(self.model.nstates)
+        for name, moment in (("delR", self.delR), ("delP", self.delP)):
+            if self.augmented_moments == "diagonal":
+                out[name] = np.real(moment[:, states, states]).tolist()
+            else:
+                out[name] = np.ascontiguousarray(moment).view(
+                    dtype=np.float64).tolist()
+        return out
+
+    def restore_snapshot(self, snap: Dict[str, Any]) -> None:
+        """Restore the moments for a restart.
+
+        Parameters
+        ----------
+        snap : Dict[str, Any]
+            Last snapshot in the trajectory log.
+        """
+        super().restore_snapshot(snap)
+        if "delR" not in snap or "delP" not in snap:
+            warnings.warn(
+                "Trajectory log does not contain A-FSSH moments, so they restart from zero.")
+            return
+
+        logged = "diagonal" if np.ndim(snap["delR"]) == 2 else "matrix"
+        if logged != self.augmented_moments:
+            warnings.warn(
+                f"Trajectory log has {logged} A-FSSH moments, but restarting with "
+                f"{self.augmented_moments} moments. Options such as afssh_version are not "
+                "logged and must be passed to restart() again.")
+        states = range(self.model.nstates)
+        for name, moment in (("delR", self.delR), ("delP", self.delP)):
+            if logged == "diagonal":
+                moment[:, states, states] = snap[name]
+            elif self.augmented_moments == "diagonal":
+                moment[:, states, states] = np.real(snap[name][:, states, states])
+            else:
+                moment[:] = snap[name]
+
+    def apply_state_signs(self, signs: np.ndarray) -> None:
+        """Change the signs of electronic states in the density matrix and the moments.
+
+        Parameters
+        ----------
+        signs : np.ndarray
+            1 or -1 for each electronic state.
+        """
+        super().apply_state_signs(signs)
+        self.delR *= np.outer(signs, signs)
+        self.delP *= np.outer(signs, signs)
+
     def compute_delF(self, this_electronics: ElectronicModel_) -> np.ndarray:
         """Compute the difference in forces between states.
 
@@ -181,8 +340,11 @@ class AugmentedFSSH(SurfaceHoppingMD):
             delF[i, i, :] -= F0
         return delF
 
-    def advance_delR(self, last_electronics: ElectronicModel_, this_electronics: ElectronicModel_) -> None:
-        """Propagate delR using Eq. (29) from Subotnik 2011 JCP.
+    def advance_moments(self, last_electronics: ElectronicModel_,
+                        this_electronics: ElectronicModel_) -> None:
+        """Propagate delR and delP over one time step.
+
+        Must be called before the density matrix is propagated.
 
         Parameters
         ----------
@@ -191,26 +353,67 @@ class AugmentedFSSH(SurfaceHoppingMD):
         this_electronics : ElectronicModel
             Electronic state information from current step.
         """
+        if self.augmented_moments == "matrix":
+            last_delP = np.copy(self.delP)
+            self.advance_delP(last_electronics, this_electronics)
+            self.advance_delR(last_electronics, this_electronics, last_delP)
+        else:
+            self.advance_diagonal_moments(last_electronics, this_electronics)
+        self.shift_moments()
+
+    def shift_moments(self, state: int | None = None) -> None:
+        """Make the moments relative to those of one state.
+
+        This has no effect on the propagation, which only depends on differences.
+
+        Parameters
+        ----------
+        state : int, optional
+            State whose moments become zero. Default is the active state.
+        """
+        if state is None:
+            state = self.state
+        for moment in (self.delR, self.delP):
+            active = moment[:, state, state].copy()
+            for i in range(self.model.nstates):
+                moment[:, i, i] -= active
+
+    def advance_delR(self, last_electronics: ElectronicModel_,
+                     this_electronics: ElectronicModel_,
+                     last_delP: np.ndarray) -> None:
+        """Propagate delR using Eq. (29) from Subotnik 2011 JCP.
+
+        Parameters
+        ----------
+        last_electronics : ElectronicModel
+            Electronic state information from previous step.
+        this_electronics : ElectronicModel
+            Electronic state information from current step.
+        last_delP : np.ndarray
+            delP from the previous step. The current one must be in self.delP.
+        """
         dt = self.dt
         H = self.hamiltonian_propagator(last_electronics, this_electronics)
-        delV = np.zeros_like(self.delP)
-        for x in range(self.delP.shape[0]):
-            delV[x, :, :] = self.delP[x, :, :] / self.mass[x]
+        inv_mass = 1.0 / self.mass.reshape([-1, 1, 1])
+        last_delV = last_delP * inv_mass
+        this_delV = self.delP * inv_mass
 
         if self.augmented_integration == "exp":
+            # trapezoid rule in the interaction picture
             eps, co = np.linalg.eigh(H)
             expiht = np.exp(-1j * dt * np.subtract.outer(eps, eps))
 
-            delV = np.einsum("pi,xpq,qj->xij", co.conj(), delV, co)
-            RR = np.einsum("pi,xpq,qj->xij", co.conj(), self.delR, co)
-            Rt = (RR + delV * dt) * expiht
-            self.delR = np.einsum("pi,xij,qj->xpq", co, Rt, co.conj())
+            RR = np.einsum("pi,xpq,qj->xij", co.conj(),
+                           self.delR + 0.5 * dt * last_delV, co)
+            self.delR = np.einsum("pi,xij,qj->xpq", co, RR * expiht,
+                                  co.conj()) + 0.5 * dt * this_delV
         elif self.augmented_integration == "rk4":
 
             def ydot(RR: np.ndarray, t: float) -> np.ndarray:
                 assert t >= 0.0 and t <= dt
                 HR = np.einsum("pr,xrq->xpq", H, RR)
                 RH = np.einsum("xpr,rq->xpq", RR, H)
+                delV = last_delV + (this_delV - last_delV) * t / dt
 
                 return -1j * (HR - RH) + delV
 
@@ -222,7 +425,8 @@ class AugmentedFSSH(SurfaceHoppingMD):
                 f"Unrecognized augmented integration method: {self.augmented_integration}"
             )
 
-    def advance_delP(self, last_electronics: ElectronicModel_, this_electronics: ElectronicModel_) -> None:
+    def advance_delP(self, last_electronics: ElectronicModel_,
+                     this_electronics: ElectronicModel_) -> None:
         """Propagate delP using Eq. (31) from Subotnik JCP 2011.
 
         Parameters
@@ -234,23 +438,23 @@ class AugmentedFSSH(SurfaceHoppingMD):
         """
         dt = self.dt
         H = self.hamiltonian_propagator(last_electronics, this_electronics)
-        delF = self.compute_delF(this_electronics)
+        delF = 0.5 * (self.compute_delF(last_electronics) +
+                      self.compute_delF(this_electronics))
 
         if self.augmented_integration == "exp":
             eps, co = np.linalg.eigh(H)
 
             expiht = np.exp(-1j * dt * np.subtract.outer(eps, eps))
-            eee = np.subtract.outer(2 * eps, np.add.outer(eps, eps))
-            poiss = -poisson_prob_scale(1j * eee * dt) * dt
-            poiss_star = -poisson_prob_scale(-1j * eee * dt) * dt
+            # integral of exp(i (eps_p - eps_q) t) over the time step
+            kernel = dt * poisson_prob_scale(
+                -1j * dt * np.subtract.outer(eps, eps))
 
-            delF = np.einsum("pi,pqx,qj->xij", co.conj(), delF, co)
+            delF = np.einsum("pi,pqx,qj->xij", co.conj(), delF, co) * kernel
             PP = np.einsum("pi,xpq,qj->xij", co.conj(), self.delP, co)
             rho = np.einsum("pi,pq,qj->ij", co.conj(), self.rho, co)
 
-            FF = np.einsum("xik,kj,jik->xij", delF, rho, poiss) + np.einsum(
-                "ik,xkj,ijk->xij", rho, delF, poiss_star)
-            FF *= -0.5
+            FF = 0.5 * (np.einsum("xik,kj->xij", delF, rho) +
+                        np.einsum("ik,xkj->xij", rho, delF))
 
             Pt = (PP + FF) * expiht
             self.delP = np.einsum("pi,xij,qj->xpq", co, Pt, co.conj())
@@ -275,6 +479,69 @@ class AugmentedFSSH(SurfaceHoppingMD):
             )
         return
 
+    def time_derivative_coupling(
+            self, last_electronics: ElectronicModel_,
+            this_electronics: ElectronicModel_) -> np.ndarray:
+        r"""Compute time derivative couplings at the middle of the step.
+
+        These are :math:`T_{ij} = \langle \phi_i | d\phi_j/dt \rangle`.
+
+        Parameters
+        ----------
+        last_electronics : ElectronicModel
+            Electronic state information from previous step.
+        this_electronics : ElectronicModel
+            Electronic state information from current step.
+
+        Returns
+        -------
+        np.ndarray
+            Time derivative couplings, shape (nstates, nstates).
+        """
+        return -np.imag(
+            self.hamiltonian_propagator(last_electronics, this_electronics))
+
+    def advance_diagonal_moments(self, last_electronics: ElectronicModel_,
+                                 this_electronics: ElectronicModel_) -> None:
+        """Propagate only the diagonal of delR and delP, following Jain JCTC 2016.
+
+        Each state's moments follow velocity Verlet in the basis of the previous step, and
+        are then mixed according to the squared overlaps between the previous and the
+        current states. The overlaps are computed from the derivative couplings.
+
+        Parameters
+        ----------
+        last_electronics : ElectronicModel
+            Electronic state information from previous step.
+        this_electronics : ElectronicModel
+            Electronic state information from current step.
+        """
+        dt = self.dt
+        states = range(self.model.nstates)
+        inv_mass = 1.0 / self.mass
+
+        # overlap of last state i with this state j is exp(T dt), where T is antisymmetric
+        T = self.time_derivative_coupling(last_electronics, this_electronics)
+        eps, co = np.linalg.eigh(-1j * T)
+        overlap = np.real((co * np.exp(1j * eps * dt)) @ co.conj().T)
+        weights = overlap**2
+
+        def relative_forces(electronics: ElectronicModel_) -> np.ndarray:
+            return np.array([electronics.force(i) for i in states
+                            ]) - self.force(electronics)
+
+        populations = np.real(np.diag(self.rho)).reshape([-1, 1])
+        last_F = relative_forces(last_electronics) * populations
+        this_F = weights @ relative_forces(this_electronics) * populations
+
+        R = np.real(self.delR[:, states, states]).T
+        P = np.real(self.delP[:, states, states]).T
+        R = R + (P + 0.5 * last_F * dt) * inv_mass * dt
+        P = P + 0.5 * (last_F + this_F) * dt
+
+        self.delR[:, states, states] = (weights.T @ R).T
+        self.delP[:, states, states] = (weights.T @ P).T
+
     def direction_of_rescale(
             self,
             source: int,
@@ -283,6 +550,8 @@ class AugmentedFSSH(SurfaceHoppingMD):
         """Return direction in which to rescale momentum.
 
         In Subotnik JCP 2011, they suggest to use the difference between the momenta on delP.
+        Later versions use the derivative coupling, like FSSH. This is also used if the
+        difference is zero, for example right after a collapse.
 
         Parameters
         ----------
@@ -299,53 +568,139 @@ class AugmentedFSSH(SurfaceHoppingMD):
             Unit vector pointing in direction of rescale.
         """
         out = self.delP[:, source, source] - self.delP[:, target, target]
+        if self.rescale_direction == "coupling" or not np.any(out):
+            return super().direction_of_rescale(source, target, electronics)
         if np.linalg.norm(np.imag(out)) >= IMAGINARY_NORM_TOLERANCE:
             raise ComputeError(
                 "Rescale direction has unexpectedly large imaginary component: "
                 f"{np.linalg.norm(np.imag(out)):.2e}")
         return np.real(out)
 
-    def gamma_collapse(self,
-                       electronics: ElectronicModel_ | None = None) -> np.ndarray:
-        """Compute probability of collapse to each electronic state.
+    def relative_moments(
+        self, electronics: ElectronicModel_
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Get diagonal delR and delP, and forces relative to the active state.
 
-        Uses Eq. (55) in Subotnik JCP 2011. This formula has some major problems
-        and is tweaked or abandoned in future papers.
+        Parameters
+        ----------
+        electronics : ElectronicModel
+            Electronic model information (forces).
+
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray, np.ndarray]
+            Relative delR, delP, and forces, each with shape (nstates, ndof).
+        """
+        states = range(self.model.nstates)
+        R = np.real(self.delR[:, states, states]).T
+        P = np.real(self.delP[:, states, states]).T
+        F = np.array([electronics.force(i) for i in states])
+        return R - R[self.state], P - P[self.state], F - F[self.state]
+
+    def gamma_collapse(self,
+                       electronics: ElectronicModel_ | None = None,
+                       coupling: np.ndarray | None = None) -> np.ndarray:
+        r"""Compute probability of collapse to each electronic state.
+
+        With :math:`\delta R` and :math:`\delta F` relative to the active state
+        :math:`\lambda`, the rate to remove state :math:`n` depends on collapse_rule:
+
+        - "2011": :math:`\frac{1}{2} \delta F_n \cdot \delta R_n`, in which each component of
+          :math:`\delta R_n` gets the sign of its product with :math:`\delta P_n`. This is
+          Eq. (55) in Subotnik JCP 2011. This formula has some major problems and is tweaked
+          or abandoned in future papers.
+        - "2012": :math:`\frac{1}{2} \delta F_n \cdot \delta R_n - 2 |F_{\lambda n} \cdot
+          \delta R_n|`
+        - "2016": like "2012", but approximates :math:`F_{\lambda n}` as
+          :math:`(E_\lambda - E_n) T_{\lambda n} v / v^2`, in which :math:`T` is the time
+          derivative coupling. This is Eq. (54) in Jain JCTC 2016.
 
         Parameters
         ----------
         electronics : ElectronicModel, optional
             Electronic model information (forces), by default None.
+        coupling : np.ndarray, optional
+            Time derivative couplings, only used if collapse_rule is "2016". Computed from
+            electronics by default.
 
         Returns
         -------
         numpy.ndarray
-            Array of collapse probabilities for each state.
+            Array of collapse probabilities for each state. Can be negative.
         """
-        nst = self.model.nstates
-        ndof = self.model.ndof
-        out = np.zeros(nst, dtype=np.float64)
-
-        def shifted_diagonal(X: np.ndarray, k: int) -> np.ndarray:
-            out = np.zeros([nst, ndof])
-            for i in range(nst):
-                out[i, :] = np.real(X[:, k, k] - X[:, i, i])
-            return out
-
-        ddR = shifted_diagonal(self.delR, self.state)
-        ddP = shifted_diagonal(self.delP, self.state)
-        ddP = np.where(np.abs(ddP) == 0.0, ZERO_DIVISION_FLOOR, ddP)
         assert electronics is not None
-        ddF = shifted_diagonal(np.einsum("pqx->xpq", electronics.force_matrix),
-                               self.state)
-        ddR = ddR * np.sign(ddR / ddP)
+        ddR, ddP, ddF = self.relative_moments(electronics)
 
-        for i in range(nst):
-            out[i] = np.dot(ddF[i, :], ddR[i, :])
+        if self.collapse_rule == "2011":
+            ddP = np.where(np.abs(ddP) == 0.0, ZERO_DIVISION_FLOOR, ddP)
+            out = 0.5 * np.sum(ddF * ddR * np.sign(ddR / ddP), axis=1)
+        else:
+            if self.collapse_rule == "2012":
+                mixing = np.sum(electronics.force_matrix[self.state] * ddR, axis=1)
+            else:
+                if coupling is None:
+                    coupling = self.time_derivative_coupling(electronics, electronics)
+                energies = np.real(np.diag(electronics.hamiltonian))
+                v2 = np.dot(self.velocity, self.velocity)
+                mixing = (energies[self.state] - energies) * coupling[self.state] * (
+                    ddR @ self.velocity) / (v2 if v2 > 0.0 else 1.0)
+            out = 0.5 * np.sum(ddF * ddR, axis=1) - 2.0 * np.abs(mixing)
 
         out[self.state] = 0.0  # zero out self collapse for safety
 
-        return 0.5 * out * self.dt
+        return out * self.dt
+
+    def gamma_reset(self, electronics: ElectronicModel_) -> np.ndarray:
+        r"""Compute probability to reset the moments of each electronic state.
+
+        The rate is :math:`-\frac{1}{2} \delta F_n \cdot \delta R_n`, except that there are no
+        resets with the 2011 rule.
+
+        Parameters
+        ----------
+        electronics : ElectronicModel
+            Electronic model information (forces).
+
+        Returns
+        -------
+        numpy.ndarray
+            Array of reset probabilities for each state. Can be negative.
+        """
+        if self.collapse_rule == "2011":
+            return np.zeros(self.model.nstates)
+        ddR, _, ddF = self.relative_moments(electronics)
+        return -0.5 * np.sum(ddF * ddR, axis=1) * self.dt
+
+    def collapse(self, removed: int) -> None:
+        """Remove a state from the density matrix and give its population to the active state.
+
+        For a pure state, this is equivalent to scaling the amplitude of the active state as
+        in the erratum of Landry JCP 2012.
+
+        Parameters
+        ----------
+        removed : int
+            Index of state to remove.
+        """
+        active = self.state
+        populations = np.real(np.diag(self.rho))
+        scale = np.ones(self.model.nstates)
+        scale[active] = np.sqrt(1.0 + populations[removed] / populations[active])
+        scale[removed] = 0.0
+        self.rho *= np.outer(scale, scale)
+
+    def reset_moments(self, state: int) -> None:
+        """Set all moments that involve a state to zero.
+
+        Parameters
+        ----------
+        state : int
+            Index of state to reset.
+        """
+        self.shift_moments()
+        for moment in (self.delR, self.delP):
+            moment[:, state, :] = 0.0
+            moment[:, :, state] = 0.0
 
     def surface_hopping(self, last_electronics: ElectronicModel_,
                         this_electronics: ElectronicModel_) -> None:
@@ -358,10 +713,14 @@ class AugmentedFSSH(SurfaceHoppingMD):
         this_electronics : ElectronicModel
             ElectronicStates from current step.
         """
+        # hops change the velocity, but the coupling should reflect the step that was taken
+        coupling = self.time_derivative_coupling(last_electronics, this_electronics)
+
         SurfaceHoppingMD.surface_hopping(self, last_electronics,
                                          this_electronics)
 
-        gamma = self.gamma_collapse(this_electronics)
+        gamma = self.gamma_collapse(this_electronics, coupling)
+        reset = self.gamma_reset(this_electronics)
 
         eta = np.zeros_like(gamma)
         for i in range(self.model.nstates):
@@ -371,19 +730,7 @@ class AugmentedFSSH(SurfaceHoppingMD):
             eta[i] = e
 
             if e < gamma[i]:
-                if self.model.nstates != 2:
-                    raise NotImplementedError(
-                        "A-FSSH collapse is only implemented for 2-state systems"
-                    )
-
-                # reset the density matrix
-                self.rho[:, :] = 0.0
-                self.rho[self.state, self.state] = 1.0
-
-                # reset delR and delP
-                self.delR[:, :, :] = 0.0
-                self.delP[:, :, :] = 0.0
-
+                self.collapse(i)
                 self.tracer.record_event(
                     {
                         "time": self.time,
@@ -393,8 +740,11 @@ class AugmentedFSSH(SurfaceHoppingMD):
                     },
                     event_type="collapse")
 
+            if e < max(gamma[i], reset[i]):
+                self.reset_moments(i)
+
     def hop_update(self, hop_from: int, hop_to: int) -> None:
-        """Shift delR and delP after hops.
+        """Update delR and delP after hops.
 
         Parameters
         ----------
@@ -403,10 +753,8 @@ class AugmentedFSSH(SurfaceHoppingMD):
         hop_to : int
             State index after hop.
         """
-        # copy, since these would otherwise be views that get zeroed by the loop below
-        dRb = self.delR[:, hop_to, hop_to].copy()
-        dPb = self.delP[:, hop_to, hop_to].copy()
-
-        for i in range(self.model.nstates):
-            self.delR[:, i, i] -= dRb
-            self.delP[:, i, i] -= dPb
+        if self.moments_after_hop == "zero":
+            self.delR[:, :, :] = 0.0
+            self.delP[:, :, :] = 0.0
+        else:
+            self.shift_moments(hop_to)

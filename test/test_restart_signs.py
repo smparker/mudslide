@@ -155,3 +155,98 @@ def test_uncoupled_states_are_reported():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         run(np.diag([0.5, 0.5]).astype(np.complex128))  # no coherence, so nothing to warn about
+
+
+def compare_afssh_restart(model, restart_model, log_and_load, **options):
+    """run A-FSSH with and without a restart, using the same random numbers"""
+    x0, v0 = [-5.0], [0.004]
+    options = {"dt": 10, "seed_sequence": 1, **options}
+    reference = mudslide.AugmentedFSSH(model(), x0, v0, 0, max_steps=700, **options)
+    reference.simulate()
+    # make sure that this is not trivial
+    assert "collapse" in reference.tracer.events
+    assert np.linalg.norm(reference.delR) > 0.0
+
+    for steps in (300, 500):
+        tracer = log_and_load[0]()
+        first = mudslide.AugmentedFSSH(model(), x0, v0, 0, max_steps=steps, tracer=tracer,
+                                       **options)
+        first.simulate()
+        assert np.linalg.norm(first.delR) > 0.0
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            traj = mudslide.AugmentedFSSH.restart(restart_model(), log_and_load[1](first.tracer),
+                                                  max_steps=700, **options)
+        traj.random_state = first.random_state  # the random stream is not logged
+        traj.simulate()
+
+        assert traj.state == reference.state
+        np.testing.assert_allclose(traj.position, reference.position, atol=1e-8)
+        np.testing.assert_allclose(np.abs(traj.rho), np.abs(reference.rho), atol=1e-8)
+        for moment, ref in ((traj.delR, reference.delR), (traj.delP, reference.delP)):
+            np.testing.assert_allclose(np.abs(moment), np.abs(ref), atol=1e-8)
+
+
+in_memory = (lambda: "default", lambda log: log)
+
+
+@pytest.mark.parametrize("moments", ["matrix", "diagonal"])
+@pytest.mark.parametrize("version", ["2012", "2016"])
+def test_afssh_restart(version, moments):
+    """moments and collapses continue as if there was no restart, for three states"""
+    model = mudslide.models.scattering_models["models"]
+    compare_afssh_restart(model, model, in_memory, afssh_version=version,
+                          augmented_moments=moments)
+
+
+@pytest.mark.parametrize("version", ["2012", "2016"])
+def test_afssh_restart_from_yaml(version, tmp_path):
+    """same, but with the log written to and read from disk"""
+    model = mudslide.models.scattering_models["models"]
+    yaml_log = (lambda: mudslide.YAMLTrace(location=str(tmp_path), log_pitch=64),
+                lambda log: mudslide.load_log(str(tmp_path / log.main_log)))
+    compare_afssh_restart(model, model, yaml_log, afssh_version=version, trace_every=20)
+
+
+@pytest.mark.parametrize("version", ["2011", "2012"])
+@pytest.mark.parametrize("restart_sign", [1.0, -1.0])
+def test_afssh_restart_model_that_ignores_reference(restart_sign, version):
+    """signs of the moment matrices follow those of the electronic states"""
+    first = mudslide.AugmentedFSSH(OwnSigns(1.0), [-1.0], [0.01], 0, dt=5, max_steps=30,
+                                   afssh_version=version)
+    log = first.simulate()
+    for moment in (first.delR, first.delP):
+        assert abs(moment[0, 0, 1]) > 0.0
+    traj = mudslide.AugmentedFSSH.restart(OwnSigns(restart_sign), log, afssh_version=version)
+    sign = np.sign(traj.electronics.derivative_coupling_tensor[0, 1, 0] /
+                   first.electronics.derivative_coupling_tensor[0, 1, 0])
+    signs = np.array([[1.0, sign], [sign, 1.0]])
+    assert sign == restart_sign
+    np.testing.assert_allclose(traj.rho, first.rho * signs)
+    np.testing.assert_allclose(traj.delR, first.delR * signs)
+    np.testing.assert_allclose(traj.delP, first.delP * signs)
+
+
+def test_afssh_restart_with_other_settings():
+    """logs without moments, or with another kind of moments, are reported"""
+    model = mudslide.models.TullyDualAvoidedCrossing
+
+    def run(version):
+        traj = mudslide.AugmentedFSSH(model(), [-1.0], [0.01], 0, dt=5, max_steps=30,
+                                      afssh_version=version)
+        return traj, traj.simulate()
+
+    first, log = run("2012")
+    with pytest.warns(UserWarning, match="matrix A-FSSH moments"):
+        traj = mudslide.AugmentedFSSH.restart(model(), log, afssh_version="2016")
+    np.testing.assert_allclose(traj.delP[0], np.diag(np.diag(first.delP[0]).real))
+
+    first, log = run("2016")
+    with pytest.warns(UserWarning, match="diagonal A-FSSH moments"):
+        traj = mudslide.AugmentedFSSH.restart(model(), log, afssh_version="2012")
+    np.testing.assert_allclose(traj.delP, first.delP)
+
+    log = mudslide.SurfaceHoppingMD(model(), [-1.0], [0.01], 0, dt=5, max_steps=30).simulate()
+    with pytest.warns(UserWarning, match="does not contain A-FSSH moments"):
+        traj = mudslide.AugmentedFSSH.restart(model(), log)
+    np.testing.assert_array_equal(traj.delP, 0.0)

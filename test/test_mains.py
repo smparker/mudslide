@@ -4,6 +4,7 @@
 import sys
 import os, shutil
 
+import numpy as np
 import pytest
 
 import mudslide
@@ -170,6 +171,22 @@ def test_afssh():
     """Tully Dual Avoided Crossing (A-FSSH)"""
     probs = capture_traj_problems("dual", 2, 14, 1e-3, method="afssh", seed=78341)
     assert len(probs) == 0
+
+
+def test_afssh_2011():
+    """The original version of A-FSSH, including several collapses"""
+    ref = np.loadtxt(os.path.join(testdir, "ref", "afssh", "dual_k14_2011.ref"))
+    model = mudslide.models.TullyDualAvoidedCrossing()
+    traj = mudslide.AugmentedFSSH(model, [-10.0], [14.0 / 2000.0], 0, dt=5,
+                                  bounds=[[-5.0], [5.0]], afssh_version="2011",
+                                  seed_sequence=np.random.SeedSequence(78341).spawn(1)[0])
+    log = traj.simulate()
+
+    assert len(log.events["collapse"]) == 4
+    assert len(log) == len(ref)
+    result = np.array([[snap["time"], snap["position"][0], snap["density_matrix"][0, 0].real,
+                        snap["active"]] for snap in log])
+    np.testing.assert_allclose(result, ref[:, [0, 1, 6, 10]], atol=1e-3)
 
 
 # -- Even Sampling --

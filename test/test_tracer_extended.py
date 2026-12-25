@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import mudslide
-from mudslide.exceptions import ConfigurationError
+from mudslide.exceptions import ConfigurationError, MissingDataError
 from mudslide.tracer import (_sanitize_for_yaml, InMemoryTrace, YAMLTrace,
                              TraceManager, trace_factory, Trace, load_log,
                              _COMPRESSORS, _COMPRESSION_EXTENSIONS)
@@ -373,16 +373,22 @@ def test_trace_manager_as_dict():
 
 
 def test_trace_manager_counts():
-    """counts uses np.sum on generator which is deprecated in newer numpy"""
+    """counts adds up outcomes, and outcome averages them according to their weight"""
     tm = TraceManager()
-    tm.merge_tracer(_make_trace_with_data())
-    tm.merge_tracer(_make_trace_with_data())
+    for active, position, weight in [(0, -1.0, 1.0), (0, -1.0, 2.0), (1, 1.0, 5.0)]:
+        trace = InMemoryTrace(weight=weight)
+        trace.collect(_make_1d_snapshot(0.0, position, 1.0, active=active))
+        tm.merge_tracer(trace)
 
-    try:
-        counts = tm.counts()
-        assert counts is not None
-    except TypeError:
-        pytest.skip("np.sum(generator) deprecated in this numpy version")
+    np.testing.assert_allclose(tm.counts(), [[2.0, 0.0], [0.0, 1.0]])
+    np.testing.assert_allclose(tm.outcome(), [[3.0 / 8.0, 0.0], [0.0, 5.0 / 8.0]])
+
+
+@pytest.mark.parametrize("method", ["counts", "outcome"])
+def test_trace_manager_without_traces(method):
+    """there is no outcome without trajectories"""
+    with pytest.raises(MissingDataError, match="No trajectories"):
+        getattr(TraceManager(), method)()
 
 
 # --- YAMLTrace additional coverage ---

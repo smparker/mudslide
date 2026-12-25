@@ -9,7 +9,7 @@ with two or more electronic states and one or more dimensional potentials.
   - nonadiabatic and adiabatic dynamics methods
     - `SurfaceHoppingMD` - Standard FSSH implementation
     - `Ehrenfest` - Ehrenfest dynamics
-    - `AugmentedFSSH` - Augmented FSSH (A-FSSH) implementation
+    - `AugmentedFSSH` - Augmented FSSH (A-FSSH) implementation. The `afssh_version` option selects the 2011, 2012, or 2016 (default) version
     - `EvenSamplingTrajectory` - FSSH with even sampling of phase space
     - `AdiabaticMD` - Adiabatic (ground state) molecular dynamics
   - collection of 1D model potentials

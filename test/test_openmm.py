@@ -8,6 +8,7 @@ import shutil
 import pytest
 
 import mudslide
+from mudslide.exceptions import ConfigurationError
 import yaml
 
 openmm = pytest.importorskip("openmm")
@@ -61,7 +62,7 @@ class TestOpenMM:
                                  nonbondedMethod=openmm.app.NoCutoff,
                                  constraints=None,
                                  rigidWater=True)
-        with pytest.raises(ValueError):
+        with pytest.raises(ConfigurationError):
             mm = mudslide.models.OpenMM(pdb, ff, system)
 
     def test_raise_on_virtual(self):
@@ -73,7 +74,7 @@ class TestOpenMM:
                                  nonbondedMethod=openmm.app.NoCutoff,
                                  constraints=None,
                                  rigidWater=False)
-        with pytest.raises(ValueError):
+        with pytest.raises(ConfigurationError):
             mm = mudslide.models.OpenMM(pdb, ff, system)
 
     def test_energies_forces(self, h2o5_mm):
