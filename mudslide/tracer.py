@@ -18,7 +18,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from .constants import fs_to_au
-from .exceptions import ConfigurationError
+from .exceptions import ConfigurationError, MissingDataError
 from .util import find_unique_name, is_string
 from .math import RollingAverage
 from .version import __version__
@@ -736,16 +736,21 @@ class TraceManager:
         return self.traces[i]
 
     def outcome(self) -> np.ndarray:
-        """summarize outcomes from entire set of traces"""
-        weight_norm = sum((t.weight for t in self.traces))
-        outcome = sum(
-            (t.weight * t.outcome() for t in self.traces)) / weight_norm
-        return outcome
+        """weighted average of the outcomes from entire set of traces"""
+        self._require_traces()
+        weight_norm = sum(t.weight for t in self.traces)
+        return np.sum([t.weight * t.outcome() for t in self.traces],
+                      axis=0) / weight_norm
 
     def counts(self) -> np.ndarray:
-        """summarize outcomes from entire set of traces"""
-        out = sum(t.outcome() for t in self.traces)
-        return out
+        """unweighted sum of the outcomes from entire set of traces"""
+        self._require_traces()
+        return np.sum([t.outcome() for t in self.traces], axis=0)
+
+    def _require_traces(self) -> None:
+        """raise an error if there are no traces to summarize"""
+        if not self.traces:
+            raise MissingDataError("No trajectories to compute outcomes from")
 
     def event_list(self) -> List:
         """return a list of all events logged"""
