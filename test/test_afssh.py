@@ -284,8 +284,9 @@ class TestAFSSHDecoherence:
 class TestAFSSHHopUpdate:
     """Tests for A-FSSH hop_update behavior."""
 
-    def test_hop_update_shifts_delR_delP(self):
-        """Test that hop_update shifts delR and delP correctly."""
+    @pytest.mark.parametrize("hop_from,hop_to", [(0, 1), (1, 0)])
+    def test_hop_update_shifts_delR_delP(self, hop_from, hop_to):
+        """Test that hop_update shifts delR and delP correctly for hops up and down."""
         model = models["dual"](mass=2000.0)
         traj = make_afssh_traj(model, 0.0, 0.007, 0, seed_sequence=42)
 
@@ -297,8 +298,8 @@ class TestAFSSHHopUpdate:
         delR_before = traj.delR.copy()
         delP_before = traj.delP.copy()
 
-        # Simulate a hop from state 0 to state 1
-        hop_from, hop_to = 0, 1
+        # Without nonzero moments on both states the comparison below is vacuous
+        assert np.all(np.abs(np.diagonal(delP_before, axis1=1, axis2=2)) > 0.0)
 
         # Get the diagonal values that will be subtracted
         dRb = delR_before[:, hop_to, hop_to].copy()

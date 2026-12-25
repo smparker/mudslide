@@ -403,8 +403,9 @@ class AugmentedFSSH(SurfaceHoppingMD):
         hop_to : int
             State index after hop.
         """
-        dRb = self.delR[:, hop_to, hop_to]
-        dPb = self.delP[:, hop_to, hop_to]
+        # copy, since these would otherwise be views that get zeroed by the loop below
+        dRb = self.delR[:, hop_to, hop_to].copy()
+        dPb = self.delP[:, hop_to, hop_to].copy()
 
         for i in range(self.model.nstates):
             self.delR[:, i, i] -= dRb
