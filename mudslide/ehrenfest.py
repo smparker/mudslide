@@ -77,10 +77,13 @@ class Ehrenfest(SurfaceHoppingMD):
         return np.real(np.trace(np.dot(self.rho, electronics.hamiltonian)))
 
     def force(self, electronics: ElectronicModel_ | None = None) -> np.ndarray:
-        """Calculate Ehrenfest force.
+        r"""Calculate Ehrenfest force.
 
         The force is computed as the trace of the product of the density matrix
-        and the force operator.
+        and the force operator, :math:`\sum_{ij} \rho_{ji} F_{ij}`. In the adiabatic
+        representation, the off-diagonal elements :math:`F_{ij} = -\langle \phi_i |
+        \nabla H | \phi_j \rangle` are computed from the derivative couplings as
+        :math:`(E_i - E_j) d_{ij}`. Energy is not conserved without them.
 
         Parameters
         ----------
@@ -96,7 +99,16 @@ class Ehrenfest(SurfaceHoppingMD):
             electronics = self.electronics
         assert electronics is not None
 
-        out = np.zeros([electronics.ndof])
+        # pylint: disable-next=protected-access
+        if electronics._representation == "diabatic":
+            return np.real(
+                np.einsum("ji,ijx->x", self.rho, electronics.force_matrix))
+
+        energies = np.real(np.diag(electronics.hamiltonian))
+        gaps = np.subtract.outer(energies, energies)
+        out = np.real(
+            np.einsum("ji,ij,ijx->x", self.rho, gaps,
+                      electronics.derivative_coupling_tensor))
         for i in range(electronics.nstates):
             out += np.real(self.rho[i, i]) * electronics.force(i)
         return out
