@@ -172,3 +172,53 @@ def test_factory_unknown_type_raises():
     """Factory raises ValueError for unknown propagator type"""
     with pytest.raises(ConfigurationError, match="Unknown propagator type"):
         AdiabaticPropagator(water_model, {"type": "unknown"})
+
+
+def test_factory_nhc_atoms():
+    """'atoms' selects the thermostatted degrees of freedom"""
+    prop = AdiabaticPropagator(water_model, {
+        "type": "nhc",
+        "temperature": 300.0,
+        "atoms": [0, 2]
+    })
+    assert list(prop.dofs) == [0, 1, 2, 6, 7, 8]
+    assert prop.ndof == 6
+
+
+def test_factory_atoms_errors():
+    """Bad 'atoms' options are rejected"""
+    with pytest.raises(ConfigurationError):
+        AdiabaticPropagator(water_model, {"type": "nhc", "temperature": 300.0, "atoms": [3]})
+    with pytest.raises(ConfigurationError):
+        AdiabaticPropagator(water_model, {"type": "vv", "atoms": [0]})
+    with pytest.raises(ConfigurationError):
+        AdiabaticPropagator(water_model, {"type": "nhc", "temperature": 300.0, "atoms": []})
+
+
+def test_nhc_subset_leaves_other_atoms_alone():
+    """Only the selected atoms are rescaled, and only they set the thermostat force"""
+    prop = NoseHooverChainPropagator(temperature=300.0, ndof=3, dofs=[0, 1, 2])
+    v = np.arange(1.0, 10.0) * 1e-4
+    m = np.ones(9) * 1000.0
+    scale = prop.nhc_step(v, m, 20.0)
+    assert scale != 1.0
+    out = prop._scaled(v, scale)
+    assert np.allclose(out[3:], v[3:])
+    assert np.allclose(out[:3], v[:3] * scale)
+
+    # same as a thermostat that only sees those atoms
+    ref = NoseHooverChainPropagator(temperature=300.0, ndof=3)
+    assert np.isclose(ref.nhc_step(v[:3], m[:3], 20.0), scale)
+
+
+def test_nhc_subset_trajectory():
+    """A thermostat on one atom runs and is driven by that atom"""
+    x = np.array(water_model.x0)
+    v = mudslide.math.boltzmann_velocities(water_model.mass, temperature=2000.0, seed=3)
+    traj = mudslide.AdiabaticMD(water_model, x, v,
+                                propagator={"type": "nhc", "temperature": 100.0,
+                                            "atoms": [0],
+                                            "timescale": 20.0 * mudslide.units.fs},
+                                tracer="memory", dt=0.5 * mudslide.units.fs, max_steps=50)
+    traj.simulate()
+    assert traj.propagator.nh_velocity.any()

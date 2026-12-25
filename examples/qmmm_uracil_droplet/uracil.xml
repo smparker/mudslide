@@ -1,0 +1,95 @@
+<ForceField>
+  <!-- Uracil for the QM region of QM/MM. Lennard-Jones: Amber atom types. Charges: ESP fit
+       (Turbomole $esp_fit kollman, PBE/def2-SVP). The bonded force constants are zero because
+       QM/MM removes the bonded terms of QM atoms anyway. -->
+  <AtomTypes>
+    <Type name="URA1" class="URA1" element="O" mass="15.999"/>
+    <Type name="URA2" class="URA2" element="C" mass="12.011"/>
+    <Type name="URA3" class="URA3" element="C" mass="12.011"/>
+    <Type name="URA4" class="URA4" element="C" mass="12.011"/>
+    <Type name="URA5" class="URA5" element="N" mass="14.007"/>
+    <Type name="URA6" class="URA6" element="C" mass="12.011"/>
+    <Type name="URA7" class="URA7" element="O" mass="15.999"/>
+    <Type name="URA8" class="URA8" element="N" mass="14.007"/>
+    <Type name="URA9" class="URA9" element="H" mass="1.008"/>
+    <Type name="URA10" class="URA10" element="H" mass="1.008"/>
+    <Type name="URA11" class="URA11" element="H" mass="1.008"/>
+    <Type name="URA12" class="URA12" element="H" mass="1.008"/>
+  </AtomTypes>
+  <Residues>
+    <Residue name="URA">
+      <Atom name="O1" type="URA1"/>
+      <Atom name="C2" type="URA2"/>
+      <Atom name="C3" type="URA3"/>
+      <Atom name="C4" type="URA4"/>
+      <Atom name="N5" type="URA5"/>
+      <Atom name="C6" type="URA6"/>
+      <Atom name="O7" type="URA7"/>
+      <Atom name="N8" type="URA8"/>
+      <Atom name="H9" type="URA9"/>
+      <Atom name="H10" type="URA10"/>
+      <Atom name="H11" type="URA11"/>
+      <Atom name="H12" type="URA12"/>
+      <Bond atomName1="O1" atomName2="C2"/>
+      <Bond atomName1="C2" atomName2="C3"/>
+      <Bond atomName1="C2" atomName2="N8"/>
+      <Bond atomName1="C3" atomName2="C4"/>
+      <Bond atomName1="C4" atomName2="N5"/>
+      <Bond atomName1="N5" atomName2="C6"/>
+      <Bond atomName1="C6" atomName2="O7"/>
+      <Bond atomName1="C6" atomName2="N8"/>
+      <Bond atomName1="C3" atomName2="H9"/>
+      <Bond atomName1="C4" atomName2="H10"/>
+      <Bond atomName1="N5" atomName2="H11"/>
+      <Bond atomName1="N8" atomName2="H12"/>
+    </Residue>
+  </Residues>
+  <HarmonicBondForce>
+    <Bond class1="URA1" class2="URA2" length="0.12238" k="0"/>
+    <Bond class1="URA2" class2="URA3" length="0.14654" k="0"/>
+    <Bond class1="URA2" class2="URA8" length="0.14220" k="0"/>
+    <Bond class1="URA3" class2="URA4" length="0.13637" k="0"/>
+    <Bond class1="URA4" class2="URA5" length="0.13751" k="0"/>
+    <Bond class1="URA5" class2="URA6" length="0.14052" k="0"/>
+    <Bond class1="URA6" class2="URA7" length="0.12204" k="0"/>
+    <Bond class1="URA6" class2="URA8" length="0.13903" k="0"/>
+    <Bond class1="URA3" class2="URA9" length="0.10960" k="0"/>
+    <Bond class1="URA4" class2="URA10" length="0.11005" k="0"/>
+    <Bond class1="URA5" class2="URA11" length="0.10212" k="0"/>
+    <Bond class1="URA8" class2="URA12" length="0.10247" k="0"/>
+  </HarmonicBondForce>
+  <HarmonicAngleForce>
+    <Angle class1="URA1" class2="URA2" class3="URA3" angle="2.20850" k="0"/>
+    <Angle class1="URA1" class2="URA2" class3="URA8" angle="2.10374" k="0"/>
+    <Angle class1="URA3" class2="URA2" class3="URA8" angle="1.97095" k="0"/>
+    <Angle class1="URA2" class2="URA3" class3="URA4" angle="2.09586" k="0"/>
+    <Angle class1="URA2" class2="URA3" class3="URA9" angle="2.06020" k="0"/>
+    <Angle class1="URA4" class2="URA3" class3="URA9" angle="2.12712" k="0"/>
+    <Angle class1="URA3" class2="URA4" class3="URA5" angle="2.12597" k="0"/>
+    <Angle class1="URA3" class2="URA4" class3="URA10" angle="2.13913" k="0"/>
+    <Angle class1="URA5" class2="URA4" class3="URA10" angle="2.01808" k="0"/>
+    <Angle class1="URA4" class2="URA5" class3="URA6" angle="2.16258" k="0"/>
+    <Angle class1="URA4" class2="URA5" class3="URA11" angle="2.11821" k="0"/>
+    <Angle class1="URA6" class2="URA5" class3="URA11" angle="2.00240" k="0"/>
+    <Angle class1="URA5" class2="URA6" class3="URA7" angle="2.14228" k="0"/>
+    <Angle class1="URA5" class2="URA6" class3="URA8" angle="1.96188" k="0"/>
+    <Angle class1="URA7" class2="URA6" class3="URA8" angle="2.17903" k="0"/>
+    <Angle class1="URA2" class2="URA8" class3="URA6" angle="2.24914" k="0"/>
+    <Angle class1="URA2" class2="URA8" class3="URA12" angle="2.02073" k="0"/>
+    <Angle class1="URA6" class2="URA8" class3="URA12" angle="2.01331" k="0"/>
+  </HarmonicAngleForce>
+  <NonbondedForce coulomb14scale="0.833333" lj14scale="0.5">
+    <Atom type="URA1" charge="-0.493621" sigma="0.295992" epsilon="0.87864"/>
+    <Atom type="URA2" charge="0.668209" sigma="0.339967" epsilon="0.35982"/>
+    <Atom type="URA3" charge="-0.476086" sigma="0.339967" epsilon="0.35982"/>
+    <Atom type="URA4" charge="0.076381" sigma="0.339967" epsilon="0.35982"/>
+    <Atom type="URA5" charge="-0.367633" sigma="0.325000" epsilon="0.71128"/>
+    <Atom type="URA6" charge="0.615513" sigma="0.339967" epsilon="0.35982"/>
+    <Atom type="URA7" charge="-0.499298" sigma="0.295992" epsilon="0.87864"/>
+    <Atom type="URA8" charge="-0.489392" sigma="0.325000" epsilon="0.71128"/>
+    <Atom type="URA9" charge="0.197348" sigma="0.259964" epsilon="0.06276"/>
+    <Atom type="URA10" charge="0.138823" sigma="0.259964" epsilon="0.06276"/>
+    <Atom type="URA11" charge="0.313638" sigma="0.106908" epsilon="0.06569"/>
+    <Atom type="URA12" charge="0.316117" sigma="0.106908" epsilon="0.06569"/>
+  </NonbondedForce>
+</ForceField>

@@ -91,6 +91,26 @@ set an empty prefix so that the config file is ignored:
 
     export MUDSLIDE_TURBOMOLE_PREFIX=
 
+Solvated droplets
+-----------------
+
+``mudslide.solvate`` has helpers for putting a QM molecule in a droplet of MM solvent
+(distances are in angstrom):
+
+* ``solvate_sphere(modeller, radius, center, solvent="water")`` appends whole solvent
+  molecules to a ``Modeller`` that holds the QM molecule, filling a sphere. The packaged
+  ``"water"`` is a periodic box of equilibrated water; the path to a PDB of another solvent box
+  (with a ``CRYST1`` record, one residue per molecule) works the same way.
+* ``select_shell(modeller, center, inner_radius, first_residue=1)`` returns the atoms in the
+  outer solvent layer.
+* ``add_position_restraints(system, positions, atoms, k)`` tethers those atoms with harmonic
+  restraints, which keeps a droplet in vacuum together. ``QMMM`` accepts such restraints on MM
+  atoms, but not on QM atoms.
+
+Because the restraints are external forces, the center of mass motion and angular momentum
+of the droplet are not conserved, and should not be removed. See ``examples/qmmm_uracil_droplet``
+for a complete script, including a short equilibration of the solvent.
+
 Limitations
 -----------
 

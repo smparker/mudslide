@@ -625,19 +625,18 @@ class TMModel(ElectronicModel_):
         if grid_change is not None:
             changes.append(grid_change)
 
-        # prefer psuedowavefunction couplings with ETFs
-        sdg_nac = self.control.sdg("nacme")[6:].strip()  # skip past $nacme
-        old_nac = sdg_nac
-        update_nac = False
-        if "response" in sdg_nac:
-            update_nac = True
-            sdg_nac = sdg_nac.replace("response", "pseudo")
-        if "etf" not in sdg_nac:  # Turbomole looks for "etf" on the $nacme line
-            update_nac = True
-            sdg_nac += " etf"
-        if update_nac:
-            self.control.adg("nacme", sdg_nac)
-            changes.append(f"changed $nacme from '{old_nac}' to '{sdg_nac}'")
+        # prefer psuedowavefunction couplings with ETFs, which only matters if there are
+        # excited states
+        if any(s != 0 for s in self.states):
+            sdg_nac = self.control.sdg("nacme")[6:].strip()  # skip past $nacme
+            old_nac = sdg_nac
+            if "response" in sdg_nac:
+                sdg_nac = sdg_nac.replace("response", "pseudo")
+            if "etf" not in sdg_nac:  # Turbomole looks for "etf" on the $nacme line
+                sdg_nac = (sdg_nac + " etf").strip()
+            if sdg_nac != old_nac:
+                self.control.adg("nacme", sdg_nac)
+                changes.append(f"changed $nacme from '{old_nac}' to '{sdg_nac}'")
 
         if changes:
             msg = ("Mudslide modified the Turbomole control file in '" +

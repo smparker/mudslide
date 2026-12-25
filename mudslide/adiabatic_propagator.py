@@ -8,7 +8,7 @@ including Velocity Verlet and Nose-Hoover Chain thermostats.
 
 from __future__ import annotations
 
-from typing import Any, Dict, TYPE_CHECKING
+from typing import Any, Dict, Optional, Sequence, TYPE_CHECKING
 
 import numpy as np
 
@@ -118,6 +118,10 @@ class NoseHooverChainPropagator(Propagator_):
         Number of Yoshida-Suzuki steps, by default 3.
     nc : int, optional
         Number of cycles, by default 1.
+    dofs : array_like of int, optional
+        Indices into the flattened velocity array that are coupled to the thermostat. All
+        other degrees of freedom evolve without a thermostat. By default all are thermostatted.
+        ``ndof`` should be the number of thermostatted degrees of freedom.
 
     References
     ----------
@@ -132,7 +136,8 @@ class NoseHooverChainPropagator(Propagator_):
                  ndof: int = 3,
                  nchains: int = 3,
                  nys: int = 3,
-                 nc: int = 1):
+                 nc: int = 1,
+                 dofs: Optional[Sequence[int]] = None):
         """Initialize the Nose-Hoover Chain thermostat.
 
         Parameters
@@ -149,7 +154,10 @@ class NoseHooverChainPropagator(Propagator_):
             Number of Yoshida-Suzuki steps, by default 3.
         nc : int, optional
             Number of cycles, by default 1.
+        dofs : array_like of int, optional
+            Indices of the thermostatted degrees of freedom, by default all.
         """
+        self.dofs: Optional[np.ndarray] = None if dofs is None else np.asarray(dofs, dtype=int)
         self.temperature = temperature
         self.timescale = timescale
         self.ndof = ndof
@@ -162,6 +170,8 @@ class NoseHooverChainPropagator(Propagator_):
         assert self.nchains >= 1
         assert self.nys in (3, 5)
         assert self.nc >= 1
+        if self.dofs is not None and len(self.dofs) == 0:
+            raise ConfigurationError("thermostat must act on at least one degree of freedom")
 
         self.nh_position = np.zeros(nchains, dtype=np.float64)
         self.nh_velocity = np.zeros(nchains, dtype=np.float64)
@@ -210,7 +220,10 @@ class NoseHooverChainPropagator(Propagator_):
         M = self.nchains
 
         scale = 1.0
-        K2 = np.sum(velocity * velocity * mass)
+        if self.dofs is None:
+            K2 = np.sum(velocity * velocity * mass)
+        else:
+            K2 = np.sum(velocity[self.dofs]**2 * mass[self.dofs])
         kt = self.temperature * boltzmann
         nkt = self.temperature * boltzmann * self.ndof
 
@@ -247,6 +260,15 @@ class NoseHooverChainPropagator(Propagator_):
 
         return scale
 
+    def _scaled(self, velocity: np.ndarray, scale: float) -> np.ndarray:
+        """Return a copy of velocity with the thermostatted degrees of freedom scaled"""
+        out = np.array(velocity, dtype=float)
+        if self.dofs is None:
+            out *= scale
+        else:
+            out[self.dofs] *= scale
+        return out
+
     def __call__(self, traj: 'AdiabaticMD', nsteps: int) -> None:
         """Propagate trajectory using Velocity Verlet algorithm with Nose-Hoover thermostat.
 
@@ -265,7 +287,7 @@ class NoseHooverChainPropagator(Propagator_):
             acceleration = traj.force(traj.electronics) / traj.mass
 
             x0 = traj.position
-            v1 = traj.velocity * vscale
+            v1 = self._scaled(traj.velocity, vscale)
             v1 += 0.5 * dt * acceleration
 
             traj.position = x0 + v1 * dt
@@ -282,7 +304,7 @@ class NoseHooverChainPropagator(Propagator_):
 
             vscale = self.nhc_step(v2p, traj.mass, dt)
             traj.last_velocity = traj.velocity
-            traj.velocity = v2p * vscale
+            traj.velocity = self._scaled(v2p, vscale)
 
             # optionally remove COM motion and total angular momentum
             if traj.remove_com_every > 0 and (traj.nsteps %
@@ -353,10 +375,21 @@ class AdiabaticPropagator:
         if isinstance(prop_options, str):
             prop_options = {"type": prop_options.lower()}
 
-        prop_options["ndof"] = model.ndof
-
         if isinstance(prop_options, dict):
+            prop_options = dict(prop_options)
             prop_type = prop_options.pop("type", "vv")
+            atoms = prop_options.pop("atoms", None)
+            prop_options.setdefault("ndof", model.ndof)
+            if atoms is not None:
+                if prop_type not in ["nh", "nhc", "nose-hoover"]:
+                    raise ConfigurationError("'atoms' is only supported for the thermostat")
+                nparticles, ndims = model.dimensionality
+                atoms = np.asarray(atoms, dtype=int)
+                if np.any(atoms < 0) or np.any(atoms >= nparticles):
+                    raise ConfigurationError("thermostat atoms out of range")
+                dofs = (atoms[:, None] * ndims + np.arange(ndims)[None, :]).ravel()
+                prop_options["dofs"] = dofs
+                prop_options["ndof"] = len(dofs)
             if prop_type in ["vv", "velocity verlet"]:
                 return VVPropagator(**prop_options)
             elif prop_type in ["nh", "nhc", "nose-hoover"]:

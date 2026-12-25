@@ -117,6 +117,13 @@ class QMMM(ElectronicModel_):
                 for i in qm_atoms:
                     for j in range(i):
                         force.addException(i, j, 0, 1, 0, replace=True)
+            elif isinstance(force, openmm.CustomExternalForce):
+                # position restraints (see mudslide.solvate) are fine on MM atoms
+                for n in range(force.getNumParticles()):
+                    idx = force.getParticleParameters(n)[0]
+                    if idx in qm_atoms:
+                        raise ConfigurationError(
+                            f"QM atom {idx:d} cannot have an external force in the MM model.")
             elif isinstance(force, openmm.CMMotionRemover):
                 raise ConfigurationError(
                     "Cannot use CMMotionRemover in QM/MM model. Turn it off by setting removeCMMotion=False when preparing the System()."

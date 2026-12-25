@@ -5,6 +5,7 @@
 import numpy as np
 import os
 import shutil
+import warnings
 import pytest
 from pathlib import Path
 import mudslide
@@ -248,3 +249,24 @@ def test_nacme_etf_option(tmp_path, nacme, expected):
     finally:
         os.chdir(cwd)
     assert model.control.sdg("nacme")[6:].split() == expected.split()
+
+
+def test_ground_state_leaves_nacme_alone(tmp_path):
+    """Couplings are only relevant with excited states, so a ground state model has no $nacme"""
+    if not mudslide.models.turbomole_model.turbomole_is_installed_or_prefixed():
+        pytest.skip("Turbomole must be installed")
+    src = os.path.join(os.path.dirname(__file__), "ref", "qmmm_h2o6")
+    for fil in os.listdir(src):
+        if fil.endswith(".input"):
+            shutil.copy(os.path.join(src, fil), tmp_path / fil[:-6])
+
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            model = TMModel([0])
+    finally:
+        os.chdir(cwd)
+    workdir_control = os.path.join(model.control.workdir, "control")
+    assert "nacme" not in open(workdir_control, encoding="utf-8").read()

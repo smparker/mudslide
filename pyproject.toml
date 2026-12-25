@@ -62,6 +62,9 @@ version = { attr = "mudslide.version.__version__" }
 [tool.setuptools.packages.find]
 include = ["mudslide*"]
 
+[tool.setuptools.package-data]
+mudslide = ["data/*.pdb"]
+
 [tool.mypy]
 ignore_missing_imports = true
 disallow_untyped_defs = true
