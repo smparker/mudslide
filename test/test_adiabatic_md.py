@@ -4,6 +4,7 @@
 import json
 
 import numpy as np
+import pytest
 import mudslide
 
 water_json = """
@@ -291,7 +292,8 @@ def test_restart_classmethod():
 
     # Check that restarted trajectory has correct state
     assert restarted.restarting is True
-    assert restarted.nsteps == len(log)
+    assert restarted.nsteps == traj.nsteps == 5
+    assert restarted.dt == traj.dt
     assert np.allclose(restarted.position, log[-1]["position"])
     assert np.allclose(restarted.velocity, log[-1]["velocity"])
     assert np.allclose(restarted.last_velocity, log[-2]["velocity"])
@@ -322,3 +324,47 @@ def test_restart_continues_simulation():
     assert continued_log[-1]["time"] > last_time
     # Energy should be approximately conserved
     assert np.isclose(continued_log[0]["energy"], continued_log[-1]["energy"], rtol=1e-3)
+
+
+def _run_harmonic(max_steps, **options):
+    """Short trajectory of the harmonic water model"""
+    v = mudslide.math.boltzmann_velocities(water_model.mass, temperature=300.0, seed=42)
+    traj = mudslide.AdiabaticMD(water_model, np.array(water_model.x0) + 0.05, v,
+                                dt=20, max_steps=max_steps, **options)
+    return traj, traj.simulate()
+
+
+@pytest.mark.parametrize("trace_every", [1, 5])
+def test_restart_reproduces_uninterrupted_run(trace_every):
+    """interrupting and restarting should not change the time step or total steps"""
+    reference, _ = _run_harmonic(20, trace_every=trace_every)
+    first, log = _run_harmonic(12, trace_every=trace_every)
+
+    restarted = mudslide.AdiabaticMD.restart(water_model, log, max_steps=20,
+                                             trace_every=trace_every)
+    assert restarted.dt == first.dt
+    assert restarted.nsteps == 12
+    restarted.simulate()
+
+    assert restarted.nsteps == reference.nsteps
+    assert np.isclose(restarted.time, reference.time)
+    np.testing.assert_allclose(restarted.position, reference.position)
+    np.testing.assert_allclose(restarted.velocity, reference.velocity)
+
+
+def test_restart_dt_override():
+    """an explicit dt wins over the recorded one"""
+    _, log = _run_harmonic(12)
+    restarted = mudslide.AdiabaticMD.restart(water_model, log, dt=7.0)
+    assert restarted.dt == 7.0
+
+
+def test_restart_from_log_without_dt_warns():
+    """logs from older versions lack dt, so it is guessed from the spacing"""
+    _, log = _run_harmonic(12)
+    for snap in log.data:
+        del snap["dt"], snap["nsteps"]
+    with pytest.warns(UserWarning, match="dt"):
+        restarted = mudslide.AdiabaticMD.restart(water_model, log)
+    assert np.isclose(restarted.dt, 20.0)
+    assert restarted.nsteps == 12

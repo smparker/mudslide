@@ -9,6 +9,7 @@ adiabatic, surface hopping, and Ehrenfest dynamics.
 from __future__ import annotations
 
 import time
+import warnings
 from abc import ABC, abstractmethod
 from collections import deque
 from typing import Dict, Any, TYPE_CHECKING
@@ -346,9 +347,41 @@ class TrajectoryMD(ABC):  # pylint: disable=too-many-instance-attributes
                 float(2 * self.kinetic_energy() /
                       (boltzmann * self.model.ndof)),
             "electronics":
-                self.electronics.as_dict()
+                self.electronics.as_dict(),
+            # needed to restart: neither can be recovered from the log when trace_every != 1
+            "dt":
+                float(self.dt),
+            "nsteps":
+                int(self.nsteps)
         }
         return out
+
+    @staticmethod
+    def restart_timing(log: Any) -> tuple[float, int]:
+        """Get the time step and number of completed steps from a trajectory log.
+
+        Logs written by older versions do not record these. In that case they are
+        guessed from the snapshots, which is only right if every step was traced.
+
+        Parameters
+        ----------
+        log : Trace_
+            Trace with the previous trajectory.
+
+        Returns
+        -------
+        tuple[float, int]
+            Time step and number of steps already taken.
+        """
+        last_snap = log[-1]
+        if "dt" in last_snap and "nsteps" in last_snap:
+            return float(last_snap["dt"]), int(last_snap["nsteps"])
+
+        dt = last_snap["time"] - log[-2]["time"]
+        warnings.warn(
+            f"Trajectory log does not record dt, so using the snapshot spacing (dt={dt:g}). "
+            "This is wrong unless every step was traced; pass dt to restart() to override it.")
+        return dt, len(log) - 1
 
     def kinetic_energy(self) -> np.float64:
         """Calculate kinetic energy.
