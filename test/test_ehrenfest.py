@@ -7,6 +7,7 @@ import pytest
 from scipy.integrate import solve_ivp
 
 import mudslide
+from mudslide.surface_hopping_propagator import SHVVPropagator
 
 MODELS = mudslide.models.scattering_models
 TOTAL_TIME = 960.0
@@ -89,9 +90,59 @@ def test_converges_to_exact(name):
     """compare to an independent solution of the same equations"""
     x, v, populations = exact(name)
     traj, drift = run(name, 2.0)
-    np.testing.assert_allclose(traj.position, x, atol=1e-2)
-    np.testing.assert_allclose(traj.velocity, v, atol=2e-5)
-    np.testing.assert_allclose(np.diag(traj.rho).real, populations, atol=5e-3)
-    # energy is conserved, up to an error that depends on the time step
-    assert drift < 3e-4
-    assert run(name, 8.0)[1] / drift > 3.0
+    np.testing.assert_allclose(traj.position, x, atol=5e-4)
+    np.testing.assert_allclose(traj.velocity, v, atol=5e-6)
+    np.testing.assert_allclose(np.diag(traj.rho).real, populations, atol=5e-4)
+    assert drift < 1e-5
+    # errors are second order, so this would be 16 for small time steps
+    coarse, coarse_drift = run(name, 8.0)
+    assert coarse_drift / drift > 10.0
+    assert np.linalg.norm(coarse.position - x) / np.linalg.norm(traj.position - x) > 10.0
+
+
+def test_average_density_matrix():
+    """compare to an average over many small steps"""
+    model = MODELS["super"]()
+    traj = mudslide.Ehrenfest(model, [0.3], [0.01], random_rho(3), state0=0, dt=40)
+    traj.last_velocity = traj.velocity.copy()
+    electronics = model.update(traj.position)
+    average = traj.average_density_matrix(electronics, electronics)
+
+    H = traj.hamiltonian_propagator(electronics, electronics)
+    eps, co = np.linalg.eigh(H)
+    reference = np.zeros([3, 3], dtype=np.complex128)
+    nsteps = 2000
+    for t in (np.arange(nsteps) + 0.5) * traj.dt / nsteps:
+        U = (co * np.exp(-1j * eps * t)) @ co.conj().T
+        reference += U @ traj.rho @ U.conj().T / nsteps
+    np.testing.assert_allclose(average, reference, atol=1e-7)
+    assert np.linalg.norm(average - traj.rho) > 0.1
+
+
+class LargeGap(mudslide.models.DiabaticModel_):
+    """Coherences oscillate with a period of 21, while the nuclei are slow"""
+
+    def __init__(self):
+        super().__init__(nstates=2, ndof=1)
+        self.mass = np.array([2000.0])
+
+    def V(self, X):
+        return np.array([[0.01 * X[0]**2, 0.05 * X[0]], [0.05 * X[0], 0.3 + 0.02 * X[0]**2]])
+
+    def dV(self, X):
+        return np.array([[[0.02 * X[0], 0.05], [0.05, 0.04 * X[0]]]])
+
+
+def test_time_step_similar_to_coherence_period():
+    """fast coherences do not disturb the nuclei"""
+
+    def drift(propagator=None):
+        traj = mudslide.Ehrenfest(LargeGap(), [0.5], [0.002], np.full([2, 2], 0.5 + 0j),
+                                  state0=0, dt=20, max_steps=100)
+        if propagator is not None:
+            traj.propagator = propagator
+        energies = np.array([snap["energy"] for snap in traj.simulate()])
+        return np.max(np.abs(energies - energies[0]))
+
+    # without averaging, the force has the density matrix from the start of the step
+    assert drift() < 0.2 * drift(SHVVPropagator())
