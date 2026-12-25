@@ -119,11 +119,12 @@ restart too.
 
 The checkpoint is there for the signs of the states. They are arbitrary, but
 the density matrix in the trace goes with those that the trajectory had. With
-``restart_from``, the states take their signs from the checkpoint. Without it
-they take them from the geometry in the input, and the populations may go on
-differently than without the interruption. With ``checkpoint_every=N``, the
-same can happen when the trajectory has passed an avoided crossing since the
-checkpoint.
+``restart_from``, the states take their signs from the checkpoint, and the
+trajectory goes on as if it had not stopped. Without it, mudslide compares the
+couplings at the restart with those in the trace, and changes the signs in the
+density matrix where they differ. The trajectory then goes on the same way
+too, until two states trade places within one step: the populations after such
+a step depend on the signs.
 
 The new model has its own work directory, here ``run_yucca-1``, and writes its
 checkpoints there. A second restart reads ``run_yucca-1/checkpoint.yml``.
