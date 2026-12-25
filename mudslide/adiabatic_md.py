@@ -68,14 +68,11 @@ class AdiabaticMD(TrajectoryMD):
         v = np.array(last_snap["velocity"])
         last_velocity = np.array(penultimate_snap["velocity"])
         t0 = last_snap["time"]
-        dt = t0 - penultimate_snap["time"]
+        dt, previous_steps = cls.restart_timing(log)
         weight = log.weight
-        previous_steps = len(log)
 
         # use inferred data if available, but let kwargs override
-        for key, val in [["dt", dt]]:
-            if key not in options:
-                options[key] = val
+        options.setdefault("dt", dt)
 
         return cls(model,
                    x,

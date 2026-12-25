@@ -11,6 +11,8 @@ import numpy as np
 
 from .exceptions import ConfigurationError
 
+#: Principal moments of inertia smaller than this fraction of the largest are treated as zero.
+INERTIA_RCOND: float = 1e-10
 
 
 def find_unique_name(name: str,
@@ -111,7 +113,7 @@ def remove_angular_momentum(velocities: np.ndarray, masses: np.ndarray,
         Velocities with angular momentum removed, shape (n_atoms, 3).
     """
     natom = velocities.shape[0]
-    com = np.sum(velocities * masses[:, np.newaxis], axis=0) / np.sum(masses)
+    com = np.sum(coordinates * masses[:, np.newaxis], axis=0) / np.sum(masses)
     com_coord = coordinates - com
 
     momentum = np.einsum('ai,a->ai', velocities, masses, dtype=np.float64)
@@ -127,8 +129,10 @@ def remove_angular_momentum(velocities: np.ndarray, masses: np.ndarray,
         inertia += masses[i] * (np.eye(3) * (x**2 + y**2 + z**2) -
                                 np.outer(com_coord[i], com_coord[i]))
 
-    # calculate angular velocity
-    angular_velocity = np.linalg.solve(inertia, angular_momentum)
+    # calculate angular velocity. Uses the pseudoinverse because the inertia tensor
+    # is singular for linear molecules, which cannot rotate about their own axis
+    angular_velocity = np.linalg.pinv(inertia, rcond=INERTIA_RCOND,
+                                      hermitian=True) @ angular_momentum
 
     corrected_velocities = velocities.copy()
     for i in range(natom):

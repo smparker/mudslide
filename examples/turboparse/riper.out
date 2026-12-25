@@ -1,0 +1,1303 @@
+
+   OpenMP run-time library returned nthreads = 16
+
+ riper (compt230) : TURBOMOLE rev. V7-8 compiled 22 Nov 2023 at 12:19:28
+ Copyright (C) 2023 TURBOMOLE GmbH, Karlsruhe
+
+
+    2025-11-09 23:11:47.895 
+
+ Number of MKL threads:     16
+    
+    *************************************************************************
+    *************************************************************************
+    ***            _            _                   _     _               ***
+    ***           | |_ _  _ _ _| |__  ___ _ __  ___| |___( )___           ***
+    ***           |  _| || | '_| '_ \/ _ \ '  \/ _ \ / -_)/(_-<           ***
+    ***            \__|\_,_|_| |_.__/\___/_|_|_\___/_\___| /__/           ***
+    ***                      ___   ___                                    ***
+    ***             //   ) )    / /    //   ) ) //   / /  //   ) )        ***
+    ***            //___/ /    / /    //___/ / //____    //___/ /         ***
+    ***           / ___ (     / /    / ____ / / ____    / ___ (           ***
+    ***          //   | |    / /    //       //        //   | |           ***
+    ***         //    | | __/ /___ //       //____/ / //    | |           ***
+    ***                                                                   ***
+    *************************************************************************
+    *************************************************************************
+    *************************** PROGRAM RIPER *******************************
+    ****** Density Functional Theory with periodic boundary conditions ******
+    ******                                                             ******
+    ****** Developed by the groups in Jena   (M. Sierka)               ******
+    ******                        and Munich (A. Burow)                ******
+    *************************************************************************
+    
+    
+                               References:                                  
+    
+    (1) General implementation:                                             
+        R. Lazarski, A. M. Burow, M. Sierka                                 
+        Density Functional Theory for Molecular and Periodic Systems Using  
+        Density Fitting and Continuous Fast Multipole Methods               
+        J. Chem. Theory Comput. 2015, 11, 3029-3041.                        
+        R. Lazarski, A. M. Burow, L. Grajciar, M. Sierka                    
+        Density Functional Theory for Molecular and Periodic Systems Using  
+        Density Fitting and Continuous Fast Multipole Methods: Analytical   
+        Gradients                                                           
+        J. Comput. Chem. 2016, 57, 2518-2526.                               
+    (2) DFT implementation:                                                 
+        A. M. Burow, M. Sierka                                              
+        Linear Scaling Hierarchical Integration Scheme For the              
+        Exchange-Correlation Term in Molecular and Periodic Systems         
+        J. Chem. Theory Comput. 2011, 7, 3097-3104.                         
+    (3) RI/DF approximation:                                                
+        A. M. Burow, M. Sierka, F. Mohamed                                  
+        Resolution of Identity Approximation for the Coulomb Term in        
+        Molecular and Periodic Systems                                      
+        J. Chem. Phys. 2009, 131, 214101/1-214101/6.                        
+    (4) Low-Memory Iterative Density Fitting (LMIDF) method:                
+        L. Grajciar                                                         
+        Low-Memory Iterative Density Fitting                                
+        J. Comput. Chem. 2015, 36, 1521-1535.                               
+    (5) Hartree-Fock/exact exchange:                                        
+        A. Irmler, A. M. Burow, F. Pauly                                    
+        Robust Periodic Fock Exchange with Atom-Centered Gaussian           
+        Basis Sets                                                          
+        J. Chem. Theory Comput. 2018, 14, 4567-4580.                        
+    (6) Stress tensor and optimization of lattice vectors:                  
+        M. Becker, M. Sierka                                                
+        Low-Memory Iterative Density Fitting                                
+        J. Comput. Chem. 2019, 40, 2563-2570.                               
+    (7) Relativistic two-component ECP-based DFT implementation             
+        Y. J. Franzke, W. M. Schosser, F. Pauly                             
+        Self-Consistent and Efficient Treatment of Relativistic Effects     
+        with Periodic Density Functional Methods: Energies, Gradients,      
+        and Stress Tensors                                                  
+        arXiv DOI: 10.48550/arXiv.2305.03817                                
+    
+
+
+              +--------------------------------------------------+
+              | Atomic coordinate, charge and isotop information |
+              +--------------------------------------------------+
+
+                    atomic coordinates            atom    charge  isotop
+         12.89653156    8.68880857   -2.22042820    c      6.000     0
+         14.22912488    6.26849326   -2.22042820    c      6.000     0
+         10.25958087    8.75143234   -2.22042820    c      6.000     0
+         12.87229654    4.00673774   -2.22042820    c      6.000     0
+         11.65961442    1.99601249   -2.22042820    c      6.000     0
+         16.83589788   15.21652989   -2.22042820    c      6.000     0
+          7.91200479    8.79853771   -2.22042820    c      6.000     0
+          5.27433432    8.84153761   -2.22042820    c      6.000     0
+          6.24320301    2.10270294   -2.22042820    c      6.000     0
+          5.11161841    4.16067914   -2.22042820    c      6.000     0
+          3.84601229    6.47412126   -2.22042820    c      6.000     0
+         14.25379812   10.95142649   -2.22042820    c      6.000     0
+         16.86680262    6.20586563   -2.22042820    c      6.000     0
+         19.60035155   15.16092414   -2.22042820    c      6.000     0
+         15.46469171   12.96283346   -2.22042820    c      6.000     0
+         19.21390223    6.16094452   -2.22042820    c      6.000     0
+         22.01410780   10.79918729   -2.22042820    c      6.000     0
+         20.88080476   12.85599630   -2.22042820    c      6.000     0
+          9.88406178    7.02772069    4.11015432    c      6.000     0
+         11.21665507    4.60740539    4.11015432    c      6.000     0
+          7.24711112    7.09034451    4.11015432    c      6.000     0
+          9.85982661    2.34564982    4.11015432    c      6.000     0
+         17.95916016   15.75362386    4.11015432    c      6.000     0
+         13.82342802   13.55544189    4.11015432    c      6.000     0
+          4.89953496    7.13744971    4.11015432    c      6.000     0
+         20.26788862    6.82502665    4.11015432    c      6.000     0
+         12.54274872   15.86031439    4.11015432    c      6.000     0
+          2.09914850    2.49959126    4.11015432    c      6.000     0
+         18.83956653    4.45761026    4.11015432    c      6.000     0
+         11.24132828    9.29033853    4.11015432    c      6.000     0
+         13.85433272    4.54477778    4.11015432    c      6.000     0
+         16.58788172   13.49983632    4.11015432    c      6.000     0
+         12.45222189   11.30174563    4.11015432    c      6.000     0
+         16.20143247    4.49985654    4.11015432    c      6.000     0
+         19.00163790    9.13809936    4.11015432    c      6.000     0
+         17.86833494   11.19490845    4.11015432    c      6.000     0
+ 
+       center of nuclear mass  :   13.09113827    8.36201422    0.94486306
+       center of nuclear charge:   13.09113827    8.36201422    0.94486306
+
+
+              +--------------------------------------------------+
+              | Periodic system found: PBC structure information |
+              +--------------------------------------------------+
+
+                           Cell parameters (au,deg.)
+   +-------------------------------------------------------------------------
+   |      |a|           |b|           gamma                                  |
+   +-------------------------------------------------------------------------
+      18.00953165   18.01249353       60.001
+   +-------------------------------------------------------------------------
+
+       Shortest interatomic distance (bohr):           2.3475
+
+       Periodicity in 2 dimensions
+
+       Direct space cell vectors (au):
+               a     18.00602412     -0.35542303      0.00000000
+               b      9.31201559     15.41869932      0.00000000
+
+       Reciprocal space cell vectors (au):
+               a      0.34483815     -0.20826259      0.00000000
+               b      0.00794901      0.40270349      0.00000000
+
+              +--------------------------------------------------+
+              |        Fractional crystal coordinates            |
+              +--------------------------------------------------+
+
+                atom            fractional coordinates
+                  c     0.41979699    0.57320101   -1.17500000
+                  c     0.57315713    0.41976346   -1.17500000
+                  c     0.27299830    0.57387864   -1.17500000
+                  c     0.57365892    0.27308590   -1.17500000
+                  c     0.57375120    0.14267980   -1.17500000
+                  c     0.41963205    0.99656115   -1.17500000
+                  c     0.14259564    0.57392775   -1.17500000
+                  c    -0.00359210    0.57334673   -1.17500000
+                  c     0.27294758    0.14266539   -1.17500000
+                  c     0.14262944    0.27313412   -1.17500000
+                  c    -0.00351183    0.41980669   -1.17500000
+                  c     0.41929066    0.71993440   -1.17500000
+                  c     0.71999585    0.41908650   -1.17500000
+                  c     0.57319583    0.99649463   -1.17500000
+                  c     0.41907763    0.85038193   -1.17500000
+                  c     0.85029996    0.41917678   -1.17500000
+                  c     0.85024350    0.71999480   -1.17500000
+                  c     0.71986974    0.85038655   -1.17500000
+                  c     0.30952298    0.46292700    2.17500000
+                  c     0.46288311    0.30948945    2.17500000
+                  c     0.16272429    0.46360464    2.17500000
+                  c     0.46338491    0.16281188    2.17500000
+                  c     0.46347719    1.03240578    2.17500000
+                  c     0.30935804    0.88628714    2.17500000
+                  c     0.03232163    0.46365374    2.17500000
+                  c     0.88613389    0.46307272    2.17500000
+                  c     0.16267356    1.03239138    2.17500000
+                  c     0.03235543    0.16286011    2.17500000
+                  c     0.88621416    0.30953267    2.17500000
+                  c     0.30901665    0.60966039    2.17500000
+                  c     0.60972183    0.30881249    2.17500000
+                  c     0.46292182    0.88622063    2.17500000
+                  c     0.30880362    0.74010792    2.17500000
+                  c     0.74002595    0.30890276    2.17500000
+                  c     0.73996948    0.60972079    2.17500000
+                  c     0.60959573    0.74011255    2.17500000
+
+   * BASIS SET information:
+
+              +--------------------------------------------------+
+              |               basis set information              |
+              +--------------------------------------------------+
+
+              we will work with the 1s 3p 5d 7f 9g ... basis set
+              ...i.e. with spherical basis functions...
+
+   type   atoms  prim   cont   basis
+   ---------------------------------------------------------------------------
+    c       36     24     14   def2-SVP   [3s2p1d|7s4p1d]
+   ---------------------------------------------------------------------------
+   total:   36    864    504
+   ---------------------------------------------------------------------------
+
+   total number of primitive shells          :   12
+   total number of contracted shells         :  216
+   total number of cartesian basis functions :  540
+   total number of SCF-basis functions       :  504
+
+
+   * AUXILIARY RI-J BASIS SET information:
+
+              +--------------------------------------------------+
+              |               basis set information              |
+              +--------------------------------------------------+
+
+              we will work with the 1s 3p 5d 7f 9g ... basis set
+              ...i.e. with spherical basis functions...
+
+   type   atoms  prim   cont   basis
+   ---------------------------------------------------------------------------
+    c       36     70     49   def2-SVP   [6s4p3d1f1g|12s5p4d2f1g]
+   ---------------------------------------------------------------------------
+   total:   36   2520   1764
+   ---------------------------------------------------------------------------
+
+   total number of primitive shells          :   24
+   total number of contracted shells         :  540
+   total number of cartesian basis functions : 2196
+   total number of SCF-basis functions       : 1764
+
+               
+              +--------------------------------------------------+
+              |                 K-POINT MESH                     |
+              +--------------------------------------------------+
+               
+       Total number of k points used for density integration:     81
+       Number of symmetry distinct k points used:                 41
+
+       Reciprocal space cell vector (au):
+               a      0.34483815     -0.20826259      0.00000000
+       Number of k-points along this vector:     9
+       Fractional coordinates:
+         -0.4444  -0.3333  -0.2222  -0.1111   0.0000   0.1111
+          0.2222   0.3333   0.4444
+
+       Reciprocal space cell vector (au):
+               b      0.00794901      0.40270349      0.00000000
+       Number of k-points along this vector:     9
+       Fractional coordinates:
+         -0.4444  -0.3333  -0.2222  -0.1111   0.0000   0.1111
+          0.2222   0.3333   0.4444
+               
+ PBE functional
+ exchange:    LDA + PBE
+ correlation: LDA (PW) + PBE
+               
+              +--------------------------------------------------+
+              |       Summary of SCF and related options         |
+              +--------------------------------------------------+
+               
+       Energy and gradient calculation 
+       Calculation of gradients with respect to cell parameters 
+       Translation/rotation projected out of the gradient vector 
+       Diagonalization of overlap matrices 
+       Threshold for neglect of eigenvalues of overlap matrices:   0.1000E-05
+       Diagonalization method set to:                                2
+       Maximum number of SCF iterations included in the DIIS:        4
+       Automatic orbital shift for HOMO-LUMO gap below:           0.1000E+00
+
+       Fractional occupation numbers with Gaussian smearing 
+         width of the smearing:                                   0.1000E-01
+               
+              +--------------------------------------------------+
+              |      SCREENING OF BASIS FUNCTION PRODUCTS        |
+              +--------------------------------------------------+
+               
+         Threshold for shell products neglect:          0.6E-13
+         Tolerance for shell products extents:          0.1E-07
+         The biggest integral is expected to be:        0.2E+01
+         Number of {mu,nu,L} shell products:              50794
+         Number of direct lattice vectors:                   17
+        
+               
+              +--------------------------------------------------+
+              |             INITIAL ORBITALS/BANDS               |
+              +--------------------------------------------------+
+               
+  Bands restarted from             RIPER.BANDS
+  Bands occupations restarted from RIPER.BANDS.OCCUPATIONS
+  Bands energies restarted from    RIPER.BANDS.ENERGIES
+
+  Diagonalization of the overlap matrix requested 
+    Threshold for eigenvalues:    0.1000E-05
+    Total number of vectors:         504
+    Largest eigenvalue:          0.5940E+01
+    - for the k-point:               41
+    Smallest eigenvalue:         0.1104E-04
+    - for the k-point:                1
+    Largest number of vectors:      504
+    - for the k-point:                1
+    Smallest number of vectors:     504
+    - for the k-point:                1
+
+  BANDS have been orthonormalized
+               
+              +--------------------------------------------------+
+              |           DENSITY FUNCTIONAL THEORY              |
+              +--------------------------------------------------+
+               
+       DFT calculation will be performed
+        
+ PBE functional
+ exchange:    LDA + PBE
+ correlation: LDA (PW) + PBE
+               
+              +--------------------------------------------------+
+              |              NUMERICAL INTEGRATION               |
+              +--------------------------------------------------+
+               
+       Will use a grid of size 5.
+        
+       Integration of exchange-correlation term is performed with
+       Stratmann/Scuseria renormalization.
+       Specified sharpness parameter is .64000D+00.
+       Calculation of weight derivatives is switched ON
+       Maximum number of grid points per atom:             19320
+       Total number of grid points of the system:          554961
+               
+              +--------------------------------------------------+
+              |        CONTINUOUS FAST MULTIPOLE METHOD          |
+              +--------------------------------------------------+
+               
+   Continuous Fast Multipole Method for the Coulomb term
+     order of multipole expansions:         20
+     well-separateness criterion:         3.0000
+     local multipole expansions switched on
+     local expansions incremented by:        2
+     total number of centers:            51370
+     number of octree levels:                6
+     number of boxes at all levels:        425
+     max. number of NF boxes per box:      366
+     length of the lowest level box:      3.2108
+     length of the highest level box:   102.7440
+ 
+   Periodic boundary conditions - crystal field construction:
+     extent of the nuclei:             11.5599
+     extent of electron density:       30.1193
+     extent of auxiliary density:      21.5733
+     final crystal field radius:      109.4833
+     number of lattice vectors:          127
+ 
+   RI core memory information
+     core memory allocated for RI integrals:         500 MB
+     maximum memory needed for RI integrals:        4594 MB
+ 
+  _________________________________
+ |                                 |
+ |         DFTD3 V3.1 Rev 0        |
+ | S.Grimme, University Bonn       |
+ |            June  2014           |
+ |   see standalone version        |
+ |       dftd3 -h for options      |
+ |_________________________________|
+ 
+ Please cite DFT-D3 work done with this code as:
+ S. Grimme, J. Antony, S. Ehrlich and H. Krieg,
+ J. Chem. Phys, 132 (2010), 154104.
+ If used with BJ-damping cite also
+ S. Grimme, S. Ehrlich and L. Goerigk,
+ J. Comput. Chem. 32 (2011), 1456-1465
+ For DFT-D2 the reference is
+ S. Grimme, J. Comput. Chem., 27 (2006), 1787-1799
+ 
+  ************************************************
+  *   periodic boundary conditions switched on   *
+  ************************************************
+     dimensionality:                      2
+  ************************************************
+C6 coefficients used:
+                     5  C6 for element                      6
+Z=  6 CN= 0.000     C6(AA)=   49.11
+Z=  6 CN= 0.987     C6(AA)=   43.25
+Z=  6 CN= 1.998     C6(AA)=   29.36
+Z=  6 CN= 2.999     C6(AA)=   25.78
+Z=  6 CN= 3.984     C6(AA)=   18.21
+
+#           XYZ [au]              R0(AA) [Ang.]  CN          C6(AA)     C8(AA)   C10(AA) [au]
+  1  12.89653   8.68881  -2.22043   c   0.610  3.132        25.3       732.8     25961.4
+  2  14.22912   6.26849  -2.22043   c   0.610  3.132        25.3       732.8     25961.5
+  3  10.25958   8.75143  -2.22043   c   0.610  2.143        29.2       845.0     29938.2
+  4  12.87230   4.00674  -2.22043   c   0.610  2.143        29.2       845.0     29938.2
+  5  11.65961   1.99601  -2.22043   c   0.610  2.142        29.2       845.1     29940.2
+  6  16.83590  15.21653  -2.22043   c   0.610  3.132        25.3       732.7     25959.8
+  7   7.91200   8.79854  -2.22043   c   0.610  2.142        29.2       845.1     29940.3
+  8   5.27433   8.84154  -2.22043   c   0.610  3.131        25.3       732.9     25964.7
+  9   6.24320   2.10270  -2.22043   c   0.610  2.142        29.2       845.1     29940.5
+ 10   5.11162   4.16068  -2.22043   c   0.610  2.142        29.2       845.1     29940.5
+ 11   3.84601   6.47412  -2.22043   c   0.610  3.132        25.3       732.7     25959.8
+ 12  14.25380  10.95143  -2.22043   c   0.610  2.143        29.2       845.0     29939.1
+ 13  16.86680   6.20587  -2.22043   c   0.610  2.143        29.2       845.0     29939.0
+ 14  19.60035  15.16092  -2.22043   c   0.610  3.131        25.3       732.8     25964.2
+ 15  15.46469  12.96283  -2.22043   c   0.610  2.144        29.2       845.0     29937.4
+ 16  19.21390   6.16094  -2.22043   c   0.610  2.143        29.2       845.0     29937.6
+ 17  22.01411  10.79919  -2.22043   c   0.610  2.141        29.2       845.2     29943.3
+ 18  20.88080  12.85600  -2.22043   c   0.610  2.141        29.2       845.2     29943.2
+ 19   9.88406   7.02772   4.11015   c   0.610  3.132        25.3       732.8     25961.4
+ 20  11.21666   4.60741   4.11015   c   0.610  3.132        25.3       732.8     25961.5
+ 21   7.24711   7.09034   4.11015   c   0.610  2.143        29.2       845.0     29938.9
+ 22   9.85983   2.34565   4.11015   c   0.610  2.143        29.2       845.0     29938.8
+ 23  17.95916  15.75362   4.11015   c   0.610  2.144        29.2       845.0     29937.5
+ 24  13.82343  13.55544   4.11015   c   0.610  3.131        25.3       732.8     25964.2
+ 25   4.89953   7.13745   4.11015   c   0.610  2.144        29.2       845.0     29937.5
+ 26  20.26789   6.82503   4.11015   c   0.610  3.132        25.3       732.7     25960.3
+ 27  12.54275  15.86031   4.11015   c   0.610  2.141        29.2       845.2     29943.2
+ 28   2.09915   2.49959   4.11015   c   0.610  2.141        29.2       845.2     29943.3
+ 29  18.83957   4.45761   4.11015   c   0.610  3.131        25.3       732.8     25964.2
+ 30  11.24133   9.29034   4.11015   c   0.610  2.143        29.2       845.0     29938.4
+ 31  13.85433   4.54478   4.11015   c   0.610  2.143        29.2       845.0     29938.4
+ 32  16.58788  13.49984   4.11015   c   0.610  3.132        25.3       732.7     25959.8
+ 33  12.45222  11.30175   4.11015   c   0.610  2.142        29.2       845.1     29940.2
+ 34  16.20143   4.49986   4.11015   c   0.610  2.142        29.2       845.1     29940.4
+ 35  19.00164   9.13810   4.11015   c   0.610  2.142        29.2       845.1     29940.5
+ 36  17.86833  11.19491   4.11015   c   0.610  2.142        29.2       845.1     29940.5
+
+molecular C6(AA) [au] =     36146.58
+
+           DFT-D V3(BJ)
+ DF pbe                                               
+ parameters
+ s6       :    1.0000
+ s8       :    0.7875
+ a1       :    0.4289
+ a2       :    4.4407
+ k1-k3    :   16.0000    1.3333   -4.0000
+ 
+ Edisp /kcal,au:   -68.8924 -0.10978698
+ Edisp /kcal,au,eV:   -68.8924  -0.10978698  -2.9874557
+
+ E6    /kcal :   -48.1910
+ E8    /kcal :   -20.7014
+ % E8        : 30.05
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1900346528
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.10654E-01
+         ----------------------------------------------------------
+               
+              +--------------------------------------------------+
+              |                SCF iteration    1                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998698
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00010900777806
+           
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1731525195
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.44636E-03
+         ----------------------------------------------------------
+          SCF energy change             = -1.359D+03
+          Free energy change            = -1.359D+03
+          new damping factor            =      0.300
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1366.2040202413    |
+              | COULOMB ENERGY       =       -2532.3463921621    |
+              | EXCH. & CORR. ENERGY =        -192.7145967848    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1358.9667556810    |
+              | T*S                  =          -0.0053768411    |
+              | FREE  ENERGY         =       -1358.9721325220    |
+              | ENERGY (sigma->0)    =       -1358.9694441015    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration    2                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999989771
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012233835679
+           
+          Norm of current diis error    =  1.763D+00
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1888713132
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.28587E-03
+         ----------------------------------------------------------
+          RMS of difference density     =  1.744D-04
+          SCF energy change             = -8.007D+00
+          Free energy change            = -8.009D+00
+          new damping factor            =      0.250
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.1223070483    |
+              | COULOMB ENERGY       =       -2527.6859625429    |
+              | EXCH. & CORR. ENERGY =        -192.3003813231    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1366.9738237931    |
+              | T*S                  =          -0.0074292798    |
+              | FREE  ENERGY         =       -1366.9812530729    |
+              | ENERGY (sigma->0)    =       -1366.9775384330    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration    3                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999992951
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012084046779
+           
+          Norm of current diis error    =  1.210D+00
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1915741522
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.10555E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  7.169D-05
+          SCF energy change             = -1.111D+00
+          Free energy change            = -1.109D+00
+          new damping factor            =      0.150
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.4171800329    |
+              | COULOMB ENERGY       =       -2528.7886220731    |
+              | EXCH. & CORR. ENERGY =        -192.6032085979    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.0844376135    |
+              | T*S                  =          -0.0061083278    |
+              | FREE  ENERGY         =       -1368.0905459413    |
+              | ENERGY (sigma->0)    =       -1368.0874917774    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration    4                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999996729
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012069086603
+           
+          Norm of current diis error    =  8.941D-01
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1918155896
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.70026E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  6.498D-05
+          SCF energy change             = -3.165D-01
+          Free energy change            = -3.167D-01
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.5282756799    |
+              | COULOMB ENERGY       =       -2529.1380309311    |
+              | EXCH. & CORR. ENERGY =        -192.6814023380    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.4009445645    |
+              | T*S                  =          -0.0062601361    |
+              | FREE  ENERGY         =       -1368.4072047006    |
+              | ENERGY (sigma->0)    =       -1368.4040746326    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration    5                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998383
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012190207462
+           
+          Norm of current diis error    =  3.727D-01
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1879209788
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.37794E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  2.532D-05
+          SCF energy change             = -2.049D-01
+          Free energy change            = -2.047D-01
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.4418360956    |
+              | COULOMB ENERGY       =       -2529.2689462111    |
+              | EXCH. & CORR. ENERGY =        -192.6689669994    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6058640903    |
+              | T*S                  =          -0.0060710994    |
+              | FREE  ENERGY         =       -1368.6119351897    |
+              | ENERGY (sigma->0)    =       -1368.6088996400    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration    6                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998229
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012259134473
+           
+          Norm of current diis error    =  4.704D-01
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1891192886
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.30616E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  1.404D-05
+          SCF energy change             =  3.634D-03
+          Free energy change            =  4.091D-03
+          new damping factor            =      0.150
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.1126214941    |
+              | COULOMB ENERGY       =       -2529.0061212469    |
+              | EXCH. & CORR. ENERGY =        -192.5989431475    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6022298757    |
+              | T*S                  =          -0.0056141863    |
+              | FREE  ENERGY         =       -1368.6078440620    |
+              | ENERGY (sigma->0)    =       -1368.6050369688    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration    7                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999997749
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012313829734
+           
+          Norm of current diis error    =  1.773D-01
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1905328014
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.46775E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  7.024D-06
+          SCF energy change             = -2.408D-02
+          Free energy change            = -2.398D-02
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.2224001577    |
+              | COULOMB ENERGY       =       -2529.1245980814    |
+              | EXCH. & CORR. ENERGY =        -192.6143288770    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6263137760    |
+              | T*S                  =          -0.0055083737    |
+              | FREE  ENERGY         =       -1368.6318221497    |
+              | ENERGY (sigma->0)    =       -1368.6290679629    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration    8                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998124
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012249638914
+           
+          Norm of current diis error    =  1.104D-01
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1903574569
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.42823E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  5.296D-06
+          SCF energy change             = -4.577D-03
+          Free energy change            = -4.460D-03
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3655535551    |
+              | COULOMB ENERGY       =       -2529.2489293586    |
+              | EXCH. & CORR. ENERGY =        -192.6377281447    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6308909235    |
+              | T*S                  =          -0.0053907788    |
+              | FREE  ENERGY         =       -1368.6362817023    |
+              | ENERGY (sigma->0)    =       -1368.6335863129    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration    9                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998275
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012259613436
+           
+          Norm of current diis error    =  7.660D-02
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901828550
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.32682E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  2.419D-06
+          SCF energy change             = -1.561D-03
+          Free energy change            = -1.503D-03
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3660403442    |
+              | COULOMB ENERGY       =       -2529.2504413376    |
+              | EXCH. & CORR. ENERGY =        -192.6382641701    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6324521389    |
+              | T*S                  =          -0.0053329849    |
+              | FREE  ENERGY         =       -1368.6377851239    |
+              | ENERGY (sigma->0)    =       -1368.6351186314    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   10                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998036
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012257037096
+           
+          Norm of current diis error    =  6.272D-02
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901199454
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.48716E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  2.128D-06
+          SCF energy change             =  2.772D-04
+          Free energy change            =  2.428D-04
+          new damping factor            =      0.150
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3540829166    |
+              | COULOMB ENERGY       =       -2529.2399312675    |
+              | EXCH. & CORR. ENERGY =        -192.6365396412    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6321749675    |
+              | T*S                  =          -0.0053673251    |
+              | FREE  ENERGY         =       -1368.6375422926    |
+              | ENERGY (sigma->0)    =       -1368.6348586300    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   11                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998408
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012265160936
+           
+          Norm of current diis error    =  4.222D-02
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901388190
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.44789E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  2.127D-06
+          SCF energy change             = -6.753D-04
+          Free energy change            = -6.479D-04
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3429983914    |
+              | COULOMB ENERGY       =       -2529.2312829103    |
+              | EXCH. & CORR. ENERGY =        -192.6347787689    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6328502632    |
+              | T*S                  =          -0.0053399586    |
+              | FREE  ENERGY         =       -1368.6381902218    |
+              | ENERGY (sigma->0)    =       -1368.6355202425    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   12                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998326
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012262427254
+           
+          Norm of current diis error    =  2.120D-02
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901907474
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.51087E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  1.237D-06
+          SCF energy change             = -2.355D-04
+          Free energy change            = -2.307D-04
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3410713862    |
+              | COULOMB ENERGY       =       -2529.2299307535    |
+              | EXCH. & CORR. ENERGY =        -192.6344394548    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6330857975    |
+              | T*S                  =          -0.0053351250    |
+              | FREE  ENERGY         =       -1368.6384209224    |
+              | ENERGY (sigma->0)    =       -1368.6357533600    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   13                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998465
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012261328240
+           
+          Norm of current diis error    =  1.901D-02
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901857776
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.50441E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  8.053D-07
+          SCF energy change             = -2.500D-05
+          Free energy change            = -2.410D-05
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3461294741    |
+              | COULOMB ENERGY       =       -2529.2342408900    |
+              | EXCH. & CORR. ENERGY =        -192.6352124098    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331108011    |
+              | T*S                  =          -0.0053342164    |
+              | FREE  ENERGY         =       -1368.6384450175    |
+              | ENERGY (sigma->0)    =       -1368.6357779093    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   14                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998462
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012263962438
+           
+          Norm of current diis error    =  1.939D-02
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901793234
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.52104E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  5.799D-07
+          SCF energy change             = -2.845D-05
+          Free energy change            = -2.610D-05
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3471315264    |
+              | COULOMB ENERGY       =       -2529.2351105413    |
+              | EXCH. & CORR. ENERGY =        -192.6353732643    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331392546    |
+              | T*S                  =          -0.0053318656    |
+              | FREE  ENERGY         =       -1368.6384711202    |
+              | ENERGY (sigma->0)    =       -1368.6358051874    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   15                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998482
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012261694400
+           
+          Norm of current diis error    =  2.761D-03
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901753825
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.53791E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  2.786D-07
+          SCF energy change             = -4.816D-05
+          Free energy change            = -4.818D-05
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3468140570    |
+              | COULOMB ENERGY       =       -2529.2348900564    |
+              | EXCH. & CORR. ENERGY =        -192.6353244442    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331874190    |
+              | T*S                  =          -0.0053318853    |
+              | FREE  ENERGY         =       -1368.6385193043    |
+              | ENERGY (sigma->0)    =       -1368.6358533617    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   16                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999969810
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012262387202
+           
+          Norm of current diis error    =  4.267D-03
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901750809
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.54368E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  1.249D-07
+          SCF energy change             =  2.033D-06
+          Free energy change            =  2.042D-06
+          new damping factor            =      0.150
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3456444101    |
+              | COULOMB ENERGY       =       -2529.2338989183    |
+              | EXCH. & CORR. ENERGY =        -192.6351439028    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331853864    |
+              | T*S                  =          -0.0053318755    |
+              | FREE  ENERGY         =       -1368.6385172618    |
+              | ENERGY (sigma->0)    =       -1368.6358513241    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   17                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998499
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012262309539
+           
+          Norm of current diis error    =  2.239D-03
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901748298
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.55601E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  1.037D-07
+          SCF energy change             = -2.120D-06
+          Free energy change            = -2.089D-06
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3455357272    |
+              | COULOMB ENERGY       =       -2529.2338101406    |
+              | EXCH. & CORR. ENERGY =        -192.6351261175    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331875062    |
+              | T*S                  =          -0.0053318447    |
+              | FREE  ENERGY         =       -1368.6385193509    |
+              | ENERGY (sigma->0)    =       -1368.6358534286    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   18                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998533
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012262218911
+           
+          Norm of current diis error    =  2.730D-03
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901746114
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.56170E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  1.109D-07
+          SCF energy change             =  1.033D-06
+          Free energy change            =  9.901D-07
+          new damping factor            =      0.150
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3456824747    |
+              | COULOMB ENERGY       =       -2529.2339333442    |
+              | EXCH. & CORR. ENERGY =        -192.6351486280    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331864729    |
+              | T*S                  =          -0.0053318880    |
+              | FREE  ENERGY         =       -1368.6385183608    |
+              | ENERGY (sigma->0)    =       -1368.6358524168    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   19                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998542
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012262109402
+           
+          Norm of current diis error    =  9.611D-04
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901752663
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.56747E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  5.505D-08
+          SCF energy change             = -1.960D-06
+          Free energy change            = -1.891D-06
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3457927622    |
+              | COULOMB ENERGY       =       -2529.2340284393    |
+              | EXCH. & CORR. ENERGY =        -192.6351657800    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331884325    |
+              | T*S                  =          -0.0053318195    |
+              | FREE  ENERGY         =       -1368.6385202520    |
+              | ENERGY (sigma->0)    =       -1368.6358543422    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   20                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998550
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012261994945
+           
+          Norm of current diis error    =  1.258D-03
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901757729
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.57274E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  2.790D-08
+          SCF energy change             =  4.287D-08
+          Free energy change            =  3.885D-08
+          new damping factor            =      0.150
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3459405494    |
+              | COULOMB ENERGY       =       -2529.2341532753    |
+              | EXCH. & CORR. ENERGY =        -192.6351886883    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331883896    |
+              | T*S                  =          -0.0053318235    |
+              | FREE  ENERGY         =       -1368.6385202131    |
+              | ENERGY (sigma->0)    =       -1368.6358543014    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   21                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998545
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012262077388
+           
+          Norm of current diis error    =  7.010D-04
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901760530
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.57760E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  2.144D-08
+          SCF energy change             = -1.213D-07
+          Free energy change            = -1.129D-07
+          new damping factor            =      0.100
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3459337001    |
+              | COULOMB ENERGY       =       -2529.2341475146    |
+              | EXCH. & CORR. ENERGY =        -192.6351877211    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331885109    |
+              | T*S                  =          -0.0053318151    |
+              | FREE  ENERGY         =       -1368.6385203260    |
+              | ENERGY (sigma->0)    =       -1368.6358544185    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |                SCF iteration   22                |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998568
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012262098980
+           
+          Norm of current diis error    =  8.670D-04
+         ------------------ Fractional Occupations ----------------
+           Fermi level           =             -0.1901757327
+           Electrons(/UC)        =            216.0000000000
+           Current HOMO-LUMO gap =     0.58160E-02
+         ----------------------------------------------------------
+          RMS of difference density     =  2.012D-08
+          SCF energy change             =  1.268D-08
+          Free energy change            =  6.528D-09
+          new damping factor            =      0.150
+  
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3458851298    |
+              | COULOMB ENERGY       =       -2529.2341064376    |
+              | EXCH. & CORR. ENERGY =        -192.6351802151    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331884983    |
+              | T*S                  =          -0.0053318213    |
+              | FREE  ENERGY         =       -1368.6385203195    |
+              | ENERGY (sigma->0)    =       -1368.6358544089    |
+              +--------------------------------------------------+
+  
+               
+              +--------------------------------------------------+
+              |       SCF converged - final SCF iteration        |
+              +--------------------------------------------------+
+  
+          Number of electrons from P*S  =   215.99999999998570
+           
+          Numerical integration of the XC term:
+          Number of electrons          =   216.00012262080551
+           
+  
+              SCF converged within     22 cycles.
+  
+              +--------------------------------------------------+
+              |                FINAL ENERGIES                    |
+              +--------------------------------------------------+
+              | KINETIC ENERGY       =        1353.3458749453    |
+              | COULOMB ENERGY       =       -2529.2340979319    |
+              | EXCH. & CORR. ENERGY =        -192.6351786179    |
+              | DFT-D3 ENERGY        =          -0.1097869754    |
+              |==================================================|
+              | TOTAL ENERGY         =       -1368.6331885799    |
+              | T*S                  =          -0.0053318227    |
+              | FREE  ENERGY         =       -1368.6385204026    |
+              | ENERGY (sigma->0)    =       -1368.6358544913    |
+              +--------------------------------------------------+
+  
+  
+         ------------------ Fermi Level Statistics ----------------
+             Lowest unoccupied band =       -0.143995
+             Highest occupied band  =       -0.149811
+             Band gap               =        0.005816
+             Band gap middle        =       -0.146903
+             Fermi level            =       -0.190176
+         ----------------------------------------------------------
+
+ orbitals $scfmo  will be written to file mos
+               
+              +--------------------------------------------------+
+              |               GRADIENT CALCULATION               |
+              +--------------------------------------------------+
+               
+
+     Translation projected out of the gradient vector
+
+  --------------------------------------------- 
+       stress tensor, raw: 
+       in the order xx,xy,yy,xz,yz,zz,yx,zx,zy
+        -9.065132766511397E-002
+         5.216557486317913E-004
+        -9.011274786451651E-002
+         1.726468515908658E-004
+         2.351727804857130E-004
+        -7.316926460328699E-002
+         3.571663139315673E-004
+         4.671270273165634E-004
+         1.045730783195767E-004
+  --------------------------------------------- 
+
+ <getgrd> : data group $grad  is missing 
+
+   ***  cartesian gradients written onto <control>  ***
+
+  Keyword $gradlatt  missing in file <control>
+
+
+    ------------------------------------------------------------------------
+    RIPER profiling                cpu                    wall         ratio
+    ------------------------------------------------------------------------
+    module                         sec     %               sec     %
+    ------------------------------------------------------------------------
+    RIPER                      3208.3  100.00          208.0  100.00  15.4
+    Preliminaries                 3.2    0.10            0.2    0.11  14.0
+    BANDS init                   22.9    0.71            1.6    0.79  13.9
+    DFT grid setup              184.4    5.75           15.2    7.32  12.1
+    DFT system grid             184.0    5.73           14.8    7.14  12.4
+    DFT octree                    0.5    0.01            0.4    0.18   1.2
+    CFMM preliminaries            7.3    0.23            0.5    0.23  15.0
+    RI core setup                 5.4    0.17            0.3    0.16  15.9
+    SCF                        2749.5   85.70          174.4   83.87  15.8
+    jmat nuclear                  7.4    0.23            0.5    0.22  16.0
+    FON                           7.0    0.22            0.4    0.21  15.9
+    D init                        4.3    0.14            0.3    0.14  15.2
+    SCF looop                  2720.7   84.80          172.4   82.89  15.8
+    XC matrix                   804.4   25.07           50.9   24.47  15.8
+    Coulomb total              1497.3   46.67           94.3   45.32  15.9
+    gamma vector                753.6   23.49           47.6   22.89  15.8
+    gamma CFF                    17.6    0.55            1.1    0.54  15.8
+    gamma CNF FF                130.2    4.06            8.3    3.98  15.7
+    gamma CNF FF mom             22.0    0.69            1.4    0.66  15.9
+    gamma CNF FF p. 2           106.5    3.32            6.8    3.26  15.7
+    gamma CNF NF                605.5   18.87           38.2   18.37  15.9
+    gamma CNF NF p. 1           571.4   17.81           36.1   17.34  15.8
+    gamma CNF NF p. 2            34.1    1.06            2.1    1.03  16.0
+    Coulomb matrix              742.1   23.13           46.5   22.38  15.9
+    jmat CFF                     16.4    0.51            1.0    0.49  15.9
+    jmat CNF FF                  74.9    2.33            4.7    2.26  16.0
+    jmat CNF FF p. 2             58.3    1.82            3.7    1.76  16.0
+    jmat CNF NF                 599.9   18.70           37.6   18.09  15.9
+    elec. en. aux                50.5    1.57            3.2    1.52  16.0
+    DIIS                         16.3    0.51            1.1    0.52  15.2
+    SCF solve                   304.7    9.50           19.9    9.55  15.3
+    D build                      90.6    2.82            5.9    2.82  15.4
+    MO dump                       8.6    0.27            0.6    0.27  15.1
+    mos dump                      2.9    0.09            0.4    0.18   7.9
+    Gradient                    237.9    7.42           15.8    7.59  15.1
+    grad XC                      37.3    1.16            2.4    1.13  15.9
+    grad weights                 33.4    1.04            2.1    1.02  15.8
+    grad Coulomb                165.2    5.15           11.2    5.38  14.8
+    grad CFF                      3.7    0.12            0.2    0.11  15.7
+    grad FF CNF                  41.7    1.30            3.2    1.54  13.0
+    CNF FF dnuc                   5.6    0.18            0.4    0.17  15.5
+    CNF FF daux                   5.7    0.18            0.4    0.17  15.8
+    CNF FF drho                   8.0    0.25            0.5    0.25  15.6
+    grad NF CNF                 119.8    3.74            7.8    3.73  15.5
+    CNF NF drhoaux               95.2    2.97            6.0    2.87  15.9
+    CNF NF dauxaux                3.5    0.11            0.2    0.11  15.5
+    CNF NF drhonuc               21.1    0.66            1.6    0.75  13.6
+    ------------------------------------------------------------------------
+
+
+    ------------------------------------------------------------------------
+         total  cpu-time : 53 minutes and 28 seconds
+         total wall-time :  3 minutes and 28 seconds
+    ------------------------------------------------------------------------
+
+   ****  riper : all done  ****
+
+
+    2025-11-09 23:15:15.867 
+

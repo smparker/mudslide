@@ -10,6 +10,7 @@ import os
 import io
 import pytest
 
+import mudslide
 from mudslide.mud import mud_main
 from mudslide.turboparse.parse import parse
 from mudslide.version import get_version_info
@@ -80,6 +81,23 @@ class TestMudCLI:
         with pytest.raises(SystemExit) as exc_info:
             mud_main(["make_harmonic", "--help"])
         assert exc_info.value.code == 0
+
+    def test_make_harmonic_dispatches_arguments(self, tmp_path, monkeypatch):
+        """'make_harmonic' passes its parsed arguments on to make_harmonic_main"""
+        calls = []
+        monkeypatch.setattr(mudslide.turbo_make_harmonic, "make_harmonic_main",
+                            lambda *args: calls.append(args))
+        outfile = tmp_path / "out.txt"
+        mud_main([
+            "make_harmonic", "-c", "some/control", "-d", "model.json", "-o",
+            str(outfile)
+        ])
+        assert len(calls) == 1
+        control, model_dest, output = calls[0]
+        assert control == "some/control"
+        assert model_dest == "model.json"
+        assert output.name == str(outfile)
+        output.close()
 
     def test_debug_flag_accepted(self):
         """Test that -d/--debug flag is accepted"""

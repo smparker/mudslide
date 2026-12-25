@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import List, Dict, Union, Any, TYPE_CHECKING
 
 import numpy as np
@@ -10,13 +11,16 @@ import numpy as np
 from .constants import boltzmann
 from .exceptions import ConfigurationError
 from .propagation import propagate_exponential, propagate_interpolated_rk4
-from .math import poisson_prob_scale
+from .math import poisson_prob_scale, state_signs_from_couplings
 from .propagator import Propagator_
 from .trajectory_md import TrajectoryMD
 from .surface_hopping_propagator import SHPropagator
 
 if TYPE_CHECKING:
     from .models.electronics import ElectronicModel_
+
+#: Restarting warns about coherences of unknown sign if they are larger than this.
+COHERENCE_SIGN_THRESHOLD: float = 1e-8
 
 
 class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attributes
@@ -208,18 +212,15 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
         v = np.array(last_snap["velocity"])
         last_velocity = np.array(penultimate_snap["velocity"])
         t0 = last_snap["time"]
-        dt = t0 - penultimate_snap["time"]
+        dt, previous_steps = cls.restart_timing(log)
         k = last_snap["active"]
         rho = last_snap["density_matrix"]
         weight = log.weight
-        previous_steps = len(log)
 
         # use inferred data if available, but let kwargs override
-        for key, val in [["dt", dt]]:
-            if key not in options:
-                options[key] = val
+        options.setdefault("dt", dt)
 
-        return cls(model,
+        traj = cls(model,
                    x,
                    v,
                    rho,
@@ -231,6 +232,58 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
                    previous_steps=previous_steps,
                    restarting=True,
                    **options)
+        if traj.electronics is None:
+            traj.restore_electronics(last_snap["electronics"])
+        return traj
+
+    def restore_electronics(self, logged: Dict[str, Any]) -> None:
+        """Compute electronics for a restart, with signs that match the density matrix.
+
+        The signs of recomputed electronic states are arbitrary, but the coherences in the
+        density matrix depend on them. The signs are recovered by comparing to the logged
+        derivative couplings. Models that use reference states are recomputed with the
+        original signs. Otherwise, the density matrix is adapted to the new signs.
+
+        Parameters
+        ----------
+        logged : Dict[str, Any]
+            Electronics from the last snapshot, which must be at the current position.
+        """
+        # pylint: disable=protected-access
+
+        def compute(reference: ElectronicModel_ | None = None) -> ElectronicModel_:
+            return self.model.update(self.position,
+                                     electronics=reference,
+                                     gradients=self.needed_gradients(),
+                                     couplings=self.needed_couplings())
+
+        self.electronics = compute()
+        if getattr(self.model, "_representation", "adiabatic") == "diabatic":
+            return  # diabatic states are fixed
+
+        nstates = self.model.nstates
+        previous = np.array(
+            logged.get("derivative_coupling",
+                       np.zeros([nstates, nstates, self.model.ndof])))
+
+        signs, groups = state_signs_from_couplings(
+            previous, self.electronics.derivative_coupling_tensor)
+        reference = self.electronics._reference
+        if np.any(signs < 0.0) and isinstance(reference, np.ndarray):
+            reference = reference.copy()
+            reference[:, :nstates] *= signs
+            self.electronics._reference = reference
+            self.electronics = compute(self.electronics)
+            signs, groups = state_signs_from_couplings(
+                previous, self.electronics.derivative_coupling_tensor)
+        self.rho *= np.outer(signs, signs)
+
+        unknown = groups[:, np.newaxis] != groups[np.newaxis, :]
+        if np.any(np.abs(self.rho[unknown]) > COHERENCE_SIGN_THRESHOLD):
+            warnings.warn(
+                "Could not determine the relative signs of all electronic states from the "
+                "trajectory log, so some coherences may have the wrong sign after restarting."
+            )
 
     def _report_columns(self) -> list[tuple[str, str]]:
         """Append active state to report columns."""

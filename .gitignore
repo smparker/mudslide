@@ -1,4 +1,5 @@
 *.out
+!examples/turboparse/riper.out
 *.check
 *.pyc
 *.egg-info

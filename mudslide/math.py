@@ -113,6 +113,62 @@ def boltzmann_velocities(mass: np.ndarray,
     return v
 
 
+def state_signs_from_couplings(
+        previous: np.ndarray,
+        current: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Find the relative signs between two sets of electronic states at the same geometry.
+
+    Electronic states are only defined up to a sign, and :math:`d_{ij}` changes sign with
+    either state. Comparing derivative couplings thus gives the relative signs of all
+    states that are coupled, directly or through other states. The strongest couplings are
+    used first, because their signs are the most reliable.
+
+    Parameters
+    ----------
+    previous : np.ndarray
+        Derivative couplings of the original states, shape (nstates, nstates, ndof).
+    current : np.ndarray
+        Derivative couplings of the new states, shape (nstates, nstates, ndof).
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray]
+        Sign of each new state with respect to the original one, and a label for each state.
+        Relative signs are only known between states with the same label.
+    """
+    nstates = previous.shape[0]
+    signs = np.ones(nstates)
+    groups = np.arange(nstates)
+
+    pairs = []
+    for i in range(nstates):
+        for j in range(i):
+            scale = max(np.max(np.abs(previous[i, j])),
+                        np.max(np.abs(current[i, j])))
+            if scale == 0.0:
+                continue
+            # scale before taking norms, since weak couplings would underflow
+            old, new = previous[i, j] / scale, current[i, j] / scale
+            same, flipped = np.linalg.norm(new - old), np.linalg.norm(new + old)
+            # couplings that do not match either way (e.g., noise) say nothing about the sign
+            if min(same, flipped) < 0.5 * np.linalg.norm(old):
+                pairs.append((scale, i, j, 1.0 if same < flipped else -1.0))
+
+    for _, i, j, relative_sign in sorted(pairs, reverse=True):
+        if groups[i] == groups[j]:
+            continue
+        members = groups == groups[j]
+        signs[members] *= signs[i] * signs[j] * relative_sign
+        groups[members] = groups[i]
+
+    # the overall sign of each group is arbitrary, so leave its first state alone
+    for label in np.unique(groups):
+        members = groups == label
+        signs[members] *= signs[members][0]
+
+    return signs, groups
+
+
 class RollingAverage:
     """Compute a rolling average of a series of values.
 
