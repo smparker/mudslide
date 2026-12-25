@@ -690,12 +690,10 @@ class SubotnikModelW(DiabaticModel_):
         N = self.nstates
         m = np.arange(0, N) + 1
 
-        v = 0.1 / np.sqrt(N)
-        diag = np.tan(0.5 * np.pi - (2 * m - 1) * np.pi / (2 * N)) + \
-                (m - 1) * self.eps
+        # couplings and energy offsets are constant, so only the slopes contribute
+        diag = np.tan(0.5 * np.pi - (2 * m - 1) * np.pi / (2 * N))
 
         out = np.zeros([1, N, N], dtype=np.float64)
-        out[0, :, :] = v
         np.fill_diagonal(out[0], diag)
         return out
 
@@ -738,18 +736,11 @@ class SubotnikModelZ(DiabaticModel_):
     def dV(self, X: np.ndarray) -> np.ndarray:
         N = self.nstates
 
-        v = 0.1 / np.sqrt(N)
-        m1 = np.arange(0, N // 2) + 1
-        m2 = np.arange(N // 2, N) + 1
-
-        diag = np.zeros(N, dtype=np.float64)
-        d1 = X[0] + (m1 - 1) * self.eps
-        d2 = -X[0] + (N - m2) * self.eps
-        diag[:len(m1)] = d1
-        diag[len(m1):] = d2
+        # couplings and energy offsets are constant, so only the slopes contribute
+        diag = np.ones(N, dtype=np.float64)
+        diag[N // 2:] = -1.0
 
         out = np.zeros([1, N, N], dtype=np.float64)
-        out[0, :, :] = v
         np.fill_diagonal(out[0], diag)
         return out
 

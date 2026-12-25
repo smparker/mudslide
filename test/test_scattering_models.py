@@ -61,3 +61,17 @@ def test_subotnik_model_z():
     assert np.allclose(H, H_ref)
     assert np.allclose(force, force_ref)
     assert np.allclose(dc, dc_ref)
+
+
+@pytest.mark.parametrize("name", sorted(mudslide.models.scattering_models))
+def test_dV_matches_finite_difference(name):
+    """dV should be the derivative of V for every registered model"""
+    model = mudslide.models.scattering_models[name]()
+    X = np.random.default_rng(7).normal(0.3, 0.5, model.ndof)
+    h = 1e-5
+
+    for i in range(model.ndof):
+        dx = np.zeros(model.ndof)
+        dx[i] = h
+        numerical = (model.V(X + dx) - model.V(X - dx)) / (2.0 * h)
+        np.testing.assert_allclose(model.dV(X)[i], numerical, atol=1e-7)
