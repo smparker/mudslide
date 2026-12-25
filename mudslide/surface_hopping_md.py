@@ -34,7 +34,7 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
     recognized_options = TrajectoryMD.recognized_options + [
         "electronic_integration", "max_electronic_dt",
         "starting_electronic_intervals", "hopping_probability", "zeta_list",
-        "state0", "hopping_method", "forced_hop_threshold"
+        "state0", "hopping_method", "forced_hop_threshold", "velocity_reversal"
     ]
 
     def __init__(self,
@@ -90,6 +90,9 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
             When the energy gap between the two lowest states falls below this threshold
             and the active state is not the lowest, force a hop to the lowest state.
             Default is None (off).
+        velocity_reversal : str, optional
+            When to reverse the velocity after a frustrated hop: "none", "jasper", or "jain".
+            See `should_reverse_velocity`. Default is "none".
         """
         super().__init__(model,
                          x0,
@@ -162,6 +165,12 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
 
         self.forced_hop_threshold = options.get("forced_hop_threshold", None)
 
+        self.velocity_reversal = options.get("velocity_reversal", "none")
+        allowed_reversals = ["none", "jasper", "jain"]
+        if self.velocity_reversal not in allowed_reversals:
+            raise ConfigurationError(
+                f"velocity_reversal should be one of {allowed_reversals}")
+
         if self.hopping_method in ["cumulative", "cumulative_integrated"]:
             self.prob_cum = np.longdouble(0.0)
             self.zeta = self.draw_new_zeta()
@@ -232,9 +241,31 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
                    previous_steps=previous_steps,
                    restarting=True,
                    **options)
+        traj.restore_snapshot(last_snap)
         if traj.electronics is None:
             traj.restore_electronics(last_snap["electronics"])
         return traj
+
+    def restore_snapshot(self, snap: Dict[str, Any]) -> None:
+        """Restore data for a restart that is not passed to the constructor.
+
+        FSSH has none, but subclasses may.
+
+        Parameters
+        ----------
+        snap : Dict[str, Any]
+            Last snapshot in the trajectory log.
+        """
+
+    def apply_state_signs(self, signs: np.ndarray) -> None:
+        """Change the signs of electronic states in all quantities that depend on them.
+
+        Parameters
+        ----------
+        signs : np.ndarray
+            1 or -1 for each electronic state.
+        """
+        self.rho *= np.outer(signs, signs)
 
     def restore_electronics(self, logged: Dict[str, Any]) -> None:
         """Compute electronics for a restart, with signs that match the density matrix.
@@ -276,7 +307,7 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
             self.electronics = compute(self.electronics)
             signs, groups = state_signs_from_couplings(
                 previous, self.electronics.derivative_coupling_tensor)
-        self.rho *= np.outer(signs, signs)
+        self.apply_state_signs(signs)
 
         unknown = groups[:, np.newaxis] != groups[np.newaxis, :]
         if np.any(np.abs(self.rho[unknown]) > COHERENCE_SIGN_THRESHOLD):
@@ -469,6 +500,54 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
         roots = np.roots([a, b, c])
         scal = min(roots, key=lambda x: abs(x))
         self.velocity += scal * M_inv * u
+
+    def should_reverse_velocity(self, direction: np.ndarray, target: int,
+                                electronics: ElectronicModel_) -> bool:
+        r"""Decide whether to reverse the velocity after a frustrated hop.
+
+        With all vectors projected on the rescale direction, the velocity is reversed
+
+        - "none": never
+        - "jasper": if the force on the target state opposes the velocity, following
+          Jasper, Truhlar Chem. Phys. Lett. 369, 60 (2003)
+        - "jain": if, in addition, the forces on the active and target states have opposite
+          signs. This is the rule in the public A-FSSH code of Jain JCTC 2016.
+
+        Parameters
+        ----------
+        direction : np.ndarray
+            Direction in which momentum would have been rescaled
+        target : int
+            State that could not be reached
+        electronics : ElectronicModel_
+            Electronic states for current step
+
+        Returns
+        -------
+        bool
+            Whether to reverse the velocity
+        """
+        if self.velocity_reversal == "none":
+            return False
+        electronics.compute_additional(gradients=[target])
+        target_force = np.dot(electronics.force(target), direction)
+        reverse = target_force * np.dot(self.velocity, direction) < 0.0
+        if self.velocity_reversal == "jain":
+            active_force = np.dot(electronics.force(self.state), direction)
+            reverse = reverse and target_force * active_force < 0.0
+        return bool(reverse)
+
+    def reverse_component(self, direction: np.ndarray) -> None:
+        """Reverse the *momentum* along the specified direction, conserving kinetic energy.
+
+        Parameters
+        ----------
+        direction : np.ndarray
+            The direction of the *momentum* to reverse
+        """
+        u = direction / np.linalg.norm(direction)
+        self.velocity -= 2.0 * np.dot(self.velocity, u) / np.sum(
+            u**2 / self.mass) * u / self.mass
 
     def hamiltonian_propagator(self,
                                last_electronics: ElectronicModel_,
@@ -723,10 +802,15 @@ class SurfaceHoppingMD(TrajectoryMD):  # pylint: disable=too-many-instance-attri
             },
                                      event_type="hop")
         else:
+            reverse = self.should_reverse_velocity(rescale_vector, hop_to,
+                                                   elec_states)
+            if reverse:
+                self.reverse_component(rescale_vector)
             self.tracer.record_event(event_dict={
                 "hop_from": int(hop_from),
                 "hop_to": int(hop_to),
                 "zeta": float(hop_dict["zeta"]),
-                "prob": float(hop_dict["prob"])
+                "prob": float(hop_dict["prob"]),
+                "reversed": reverse
             },
                                      event_type="frustrated_hop")

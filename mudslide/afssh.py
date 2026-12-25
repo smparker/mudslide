@@ -3,10 +3,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Union, TYPE_CHECKING
+import warnings
+from typing import Any, Dict, TYPE_CHECKING
 
 import numpy as np
-from numpy.typing import ArrayLike
 
 from .exceptions import ComputeError, ConfigurationError
 from .util import is_string
@@ -178,6 +178,9 @@ class AugmentedFSSH(SurfaceHoppingMD):
     ===================== ========== ============ ============
 
     The moments are always relative to those of the active state.
+
+    None of the versions reverse the velocity after frustrated hops by default. This is
+    controlled by the ``velocity_reversal`` option of SurfaceHoppingMD.
     """
 
     recognized_options = SurfaceHoppingMD.recognized_options + [
@@ -257,6 +260,66 @@ class AugmentedFSSH(SurfaceHoppingMD):
             None means all state gradients are needed.
         """
         return None
+
+    def snapshot(self) -> Dict[str, Any]:
+        """Collect data from run for logging, including the moments.
+
+        Returns
+        -------
+        Dict[str, Any]
+            Dictionary with all data from current time step. If augmented_moments is
+            "diagonal", delR and delP only contain the diagonal, with shape (ndof, nstates).
+        """
+        out = super().snapshot()
+        states = range(self.model.nstates)
+        for name, moment in (("delR", self.delR), ("delP", self.delP)):
+            if self.augmented_moments == "diagonal":
+                out[name] = np.real(moment[:, states, states]).tolist()
+            else:
+                out[name] = np.ascontiguousarray(moment).view(
+                    dtype=np.float64).tolist()
+        return out
+
+    def restore_snapshot(self, snap: Dict[str, Any]) -> None:
+        """Restore the moments for a restart.
+
+        Parameters
+        ----------
+        snap : Dict[str, Any]
+            Last snapshot in the trajectory log.
+        """
+        super().restore_snapshot(snap)
+        if "delR" not in snap or "delP" not in snap:
+            warnings.warn(
+                "Trajectory log does not contain A-FSSH moments, so they restart from zero.")
+            return
+
+        logged = "diagonal" if np.ndim(snap["delR"]) == 2 else "matrix"
+        if logged != self.augmented_moments:
+            warnings.warn(
+                f"Trajectory log has {logged} A-FSSH moments, but restarting with "
+                f"{self.augmented_moments} moments. Options such as afssh_version are not "
+                "logged and must be passed to restart() again.")
+        states = range(self.model.nstates)
+        for name, moment in (("delR", self.delR), ("delP", self.delP)):
+            if logged == "diagonal":
+                moment[:, states, states] = snap[name]
+            elif self.augmented_moments == "diagonal":
+                moment[:, states, states] = np.real(snap[name][:, states, states])
+            else:
+                moment[:] = snap[name]
+
+    def apply_state_signs(self, signs: np.ndarray) -> None:
+        """Change the signs of electronic states in the density matrix and the moments.
+
+        Parameters
+        ----------
+        signs : np.ndarray
+            1 or -1 for each electronic state.
+        """
+        super().apply_state_signs(signs)
+        self.delR *= np.outer(signs, signs)
+        self.delP *= np.outer(signs, signs)
 
     def compute_delF(self, this_electronics: ElectronicModel_) -> np.ndarray:
         """Compute the difference in forces between states.
@@ -536,7 +599,7 @@ class AugmentedFSSH(SurfaceHoppingMD):
 
     def gamma_collapse(self,
                        electronics: ElectronicModel_ | None = None,
-                       last_electronics: ElectronicModel_ | None = None) -> np.ndarray:
+                       coupling: np.ndarray | None = None) -> np.ndarray:
         r"""Compute probability of collapse to each electronic state.
 
         With :math:`\delta R` and :math:`\delta F` relative to the active state
@@ -556,9 +619,9 @@ class AugmentedFSSH(SurfaceHoppingMD):
         ----------
         electronics : ElectronicModel, optional
             Electronic model information (forces), by default None.
-        last_electronics : ElectronicModel, optional
-            Electronic model information from the previous step, by default the same as
-            electronics.
+        coupling : np.ndarray, optional
+            Time derivative couplings, only used if collapse_rule is "2016". Computed from
+            electronics by default.
 
         Returns
         -------
@@ -575,12 +638,11 @@ class AugmentedFSSH(SurfaceHoppingMD):
             if self.collapse_rule == "2012":
                 mixing = np.sum(electronics.force_matrix[self.state] * ddR, axis=1)
             else:
-                if last_electronics is None:
-                    last_electronics = electronics
-                T = self.time_derivative_coupling(last_electronics, electronics)
+                if coupling is None:
+                    coupling = self.time_derivative_coupling(electronics, electronics)
                 energies = np.real(np.diag(electronics.hamiltonian))
                 v2 = np.dot(self.velocity, self.velocity)
-                mixing = (energies[self.state] - energies) * T[self.state] * (
+                mixing = (energies[self.state] - energies) * coupling[self.state] * (
                     ddR @ self.velocity) / (v2 if v2 > 0.0 else 1.0)
             out = 0.5 * np.sum(ddF * ddR, axis=1) - 2.0 * np.abs(mixing)
 
@@ -651,10 +713,13 @@ class AugmentedFSSH(SurfaceHoppingMD):
         this_electronics : ElectronicModel
             ElectronicStates from current step.
         """
+        # hops change the velocity, but the coupling should reflect the step that was taken
+        coupling = self.time_derivative_coupling(last_electronics, this_electronics)
+
         SurfaceHoppingMD.surface_hopping(self, last_electronics,
                                          this_electronics)
 
-        gamma = self.gamma_collapse(this_electronics, last_electronics)
+        gamma = self.gamma_collapse(this_electronics, coupling)
         reset = self.gamma_reset(this_electronics)
 
         eta = np.zeros_like(gamma)

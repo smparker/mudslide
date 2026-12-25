@@ -152,7 +152,9 @@ class Trace_(ABC):
         for k, v in snap_dict.items():
             if isinstance(v, list):
                 o = np.array(v)
-                if k in ["density_matrix"]:
+                # A-FSSH moments are complex if they are matrices, real if only diagonal
+                if k == "density_matrix" or (k in ["delR", "delP"] and
+                                             o.ndim == 3):
                     o = o.view(dtype=np.complex128)
                 out[k] = o
             elif isinstance(v, dict):

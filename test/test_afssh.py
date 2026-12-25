@@ -446,6 +446,9 @@ class MockElectronics:
         """Coupling between two states"""
         return self.derivative_coupling_tensor[state1, state2]
 
+    def compute_additional(self, couplings=None, gradients=None):
+        """Everything is always available"""
+
 
 class RandomModel(DiabaticModel_):
     """Placeholder with many states and dimensions"""
@@ -705,3 +708,24 @@ class TestAFSSHVersions:
         assert traj.model.nstates == 3
         assert {event["removed"] for event in traj.tracer.events["collapse"]} == {1, 2}
         assert np.trace(traj.rho) == pytest.approx(1.0)
+
+    def test_collapse_rate_after_reversal(self, monkeypatch):
+        """Reversing the velocity does not remove the coupling term of the 2016 rule"""
+        traj, last, this, _ = random_problem(nstates=2, ndof=1, zeta_list=[-1.0],
+                                             velocity_reversal="jasper")
+        for el in (last, this):
+            el.hamiltonian[0, 0] = 10.0  # the hop from 1 to 0 will be frustrated
+            el.force_matrix[0, 0] = -np.sign(traj.velocity)
+        velocity = traj.velocity.copy()
+        expected = traj.gamma_collapse(this, traj.time_derivative_coupling(last, this))
+        without_coupling = traj.gamma_collapse(this, np.zeros([2, 2]))
+
+        gammas = []
+        original = traj.gamma_collapse
+        monkeypatch.setattr(traj, "gamma_collapse",
+                            lambda *args: gammas.append(original(*args)) or gammas[-1])
+        traj.surface_hopping(last, this)
+
+        np.testing.assert_allclose(traj.velocity, -velocity)
+        np.testing.assert_allclose(gammas[0], expected)
+        assert abs(expected[0] - without_coupling[0]) > 0.01 * abs(expected[0])
