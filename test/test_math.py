@@ -9,6 +9,7 @@ from mudslide import poisson_prob_scale
 from mudslide.exceptions import ConfigurationError
 from mudslide.math import boltzmann_velocities
 from mudslide.constants import boltzmann
+from mudslide.util import remove_angular_momentum, remove_center_of_mass_motion
 import numpy as np
 
 
@@ -121,3 +122,63 @@ class TestBoltzmannVelocities:
         with pytest.raises(ConfigurationError):
             boltzmann_velocities(mass_flat, temperature,
                                  remove_rotation=True, seed=seed)
+
+
+class TestRemoveAngularMomentum:
+    """Tests for removing angular momentum about the center of mass."""
+
+    masses = np.array([12.0, 1.0, 1.0, 16.0])
+
+    @staticmethod
+    def angular_momentum(velocities, masses, coords):
+        """Angular momentum about the center of mass"""
+        com = masses @ coords / masses.sum()
+        com_velocity = masses @ velocities / masses.sum()
+        return np.cross(coords - com,
+                        masses[:, np.newaxis] * (velocities - com_velocity)).sum(axis=0)
+
+    @pytest.mark.parametrize("shift", [0.0, 5.0])
+    @pytest.mark.parametrize("com_velocity", [0.0, 0.3])
+    def test_independent_of_origin(self, shift, com_velocity):
+        """Rotation is removed and COM motion preserved wherever the molecule sits"""
+        rng = np.random.default_rng(1)
+        coords = rng.normal(size=(4, 3))
+        coords += shift - self.masses @ coords / self.masses.sum()
+        velocities = remove_center_of_mass_motion(rng.normal(size=(4, 3)),
+                                                  self.masses) + com_velocity
+        assert np.linalg.norm(
+            self.angular_momentum(velocities, self.masses, coords)) > 1.0
+
+        out = remove_angular_momentum(velocities, self.masses, coords)
+
+        np.testing.assert_allclose(self.angular_momentum(
+            out, self.masses, coords), 0.0, atol=1e-10)
+        np.testing.assert_allclose(self.masses @ out / self.masses.sum(),
+                                   com_velocity, atol=1e-12)
+
+    @pytest.mark.parametrize("axis", [[0.0, 0.0, 1.0], [1.0, 2.0, 3.0]])
+    def test_linear_molecule(self, axis):
+        """Linear molecules have a singular inertia tensor, but still a solution"""
+        axis = np.array(axis) / np.linalg.norm(axis)
+        masses = np.array([12.0, 16.0])
+        coords = np.outer([0.0, 2.1], axis) + 3.0
+        velocities = np.random.default_rng(2).normal(size=(2, 3))
+
+        out = remove_angular_momentum(velocities, masses, coords)
+
+        np.testing.assert_allclose(self.angular_momentum(
+            out, masses, coords), 0.0, atol=1e-10)
+        # the stretching motion must survive
+        np.testing.assert_allclose((out[1] - out[0]) @ axis,
+                                   (velocities[1] - velocities[0]) @ axis)
+
+    def test_boltzmann_velocities_off_center(self):
+        """boltzmann_velocities removes rotation for a molecule away from the origin"""
+        rng = np.random.default_rng(3)
+        coords = rng.normal(size=(4, 3)) + 5.0
+        masses = 1822.0 * self.masses
+        velocities = boltzmann_velocities(np.repeat(masses, 3), 300.0,
+                                          coords=coords.flatten(),
+                                          seed=4).reshape(4, 3)
+        np.testing.assert_allclose(self.angular_momentum(
+            velocities, masses, coords), 0.0, atol=1e-10)
