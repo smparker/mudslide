@@ -36,7 +36,7 @@ def add_make_harmonic_parser(subparsers: Any) -> None:
         "make_harmonic",
         help="Generate a harmonic model from a vibrational analysis")
     add_make_harmonic_arguments(parser)
-    parser.set_defaults(func=make_harmonic_main)
+    parser.set_defaults(func=make_harmonic_wrapper)
 
 
 
