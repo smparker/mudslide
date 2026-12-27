@@ -75,3 +75,14 @@ def test_dV_matches_finite_difference(name):
         dx[i] = h
         numerical = (model.V(X + dx) - model.V(X - dx)) / (2.0 * h)
         np.testing.assert_allclose(model.dV(X)[i], numerical, atol=1e-7)
+
+
+@pytest.mark.parametrize("name", sorted(mudslide.models.scattering_models))
+def test_force_matrix_from_couplings(name):
+    """A model that does not store its force matrix gets it from its forces and couplings"""
+    model = mudslide.models.scattering_models[name]()
+    model.compute(np.full(model.ndof, 0.3))
+    stored = model.force_matrix
+
+    del model._force_matrix
+    np.testing.assert_allclose(model.force_matrix, stored, rtol=0.0, atol=1e-14)

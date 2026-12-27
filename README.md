@@ -27,6 +27,7 @@ with two or more electronic states and one or more dimensional potentials.
     - `Subotnik2D`
   - ab initio interfaces
     - `TMModel` - Turbomole interface for TDDFT-based NAMD
+    - `YuccaModel` - yucca interface for NAMD, using yucca's Python module
     - `OpenMM` - OpenMM interface for classical MD
     - `QMMM` - QM/MM combining Turbomole and OpenMM
     - `HarmonicModel` - Harmonic approximation from Hessian data

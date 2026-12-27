@@ -7,6 +7,12 @@ Built-in Models
    :members:
    :show-inheritance:
 
+HF, DFT and TDDFT with yucca
+----------------------------
+.. automodule:: mudslide.models.yucca_model
+   :members:
+   :show-inheritance:
+
 Molecular Mechanics with OpenMM
 -------------------------------
 .. automodule:: mudslide.models.openmm_model

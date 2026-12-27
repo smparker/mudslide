@@ -1,0 +1,18 @@
+# The surfaces of the dynamics: the ground state and the first two excited singlets of water, with
+# the calculations of each step. TDA solves for two more states than the dynamics use.
+pes:
+  step: [scf, tda]
+  states: [0, 1, 2]
+
+scf:
+  method: scf
+  molecule: water.xyz
+  basis: def2-svp
+  df-basis: def2-svp-jkfit
+  dft:
+    functional: pbe0
+    grid level: 1
+
+tda:
+  method: tda
+  nstates: 4

@@ -244,7 +244,16 @@ class Trace_(ABC):
             print(line, file=file)
 
     def outcome(self) -> np.ndarray:
-        """Classifies end of simulation: 2*state + [0 for left, 1 for right]"""
+        """Classifies end of simulation by electronic state and side
+
+        Returns
+        -------
+        np.ndarray
+            Array of shape (nstates, 2), in which the columns are left (0) and right (1).
+            Contains 1 for the active state or, if the outcome_type of the trajectory is
+            "populations", the population of each state. Always zero for models with more
+            than one degree of freedom.
+        """
         last_snapshot = self[-1]
         ndof = len(last_snapshot["position"])
         nst = len(last_snapshot["density_matrix"])
@@ -258,7 +267,10 @@ class Trace_(ABC):
 
         lr = 0 if position < 0.0 else 1
         # first bit is left (0) or right (1), second bit is electronic state
-        out[active, lr] = 1.0
+        if last_snapshot.get("outcome_type", "state") == "populations":
+            out[:, lr] = np.real(np.diag(last_snapshot["density_matrix"]))
+        else:
+            out[active, lr] = 1.0
 
         return out
 

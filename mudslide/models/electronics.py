@@ -204,10 +204,21 @@ class ElectronicModel_:
 
     @property
     def force_matrix(self) -> np.ndarray:
-        """Return the force matrix"""
+        r"""Return the force matrix, :math:`-\langle \phi_i | \nabla H | \phi_j \rangle`
+
+        A model that does not store it has the forces on its states on the diagonal and
+        :math:`(E_i - E_j) d_{ij}` off the diagonal, as in any adiabatic representation.
+        """
         if not np.all(self._forces_available):
             raise MissingForceError("Force matrix needs all forces")
-        return self._force_matrix
+        if hasattr(self, "_force_matrix"):
+            return self._force_matrix
+
+        energies = np.diag(self._hamiltonian)
+        gaps = energies[:, np.newaxis] - energies[np.newaxis, :]
+        out = gaps[:, :, np.newaxis] * self.derivative_coupling_tensor
+        out[np.diag_indices(self.nstates)] = self._force
+        return out
 
     def _needed_gradients(self, gradients: Any) -> List[int]:
         """Filter requested gradients to only those not yet available.
