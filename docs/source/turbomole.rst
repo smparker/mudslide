@@ -32,12 +32,12 @@ and run the simulation. An example script is shown below:
 
     model = mudslide.models.TMModel(states=[0, 1]) # run using ground and first excited states
     positions = model._position # read position from the coord file
-    momenta = mudslide.math.boltzmann_velocities(model._mass, 300) * model._mass
+    velocities = mudslide.math.boltzmann_velocities(model.mass, 300)
 
     log = mudslide.YAMLTrace() # log trajectory using YAML files
     traj = mudslide.SurfaceHoppingMD(model, # run using turbomole model
                                  positions, # start at position from coord
-                                 momenta, # use boltzmann momenta
+                                 velocities, # use boltzmann velocities
                                  1, # start on 1st excited state
                                  tracer=log, # use yaml log
                                  dt=20, # 20 a.u. time step

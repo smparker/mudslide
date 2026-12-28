@@ -29,7 +29,8 @@ with two or more electronic states and one or more dimensional potentials.
     - `TMModel` - Turbomole interface for TDDFT-based NAMD
     - `YuccaModel` - yucca interface for NAMD, using yucca's Python module
     - `OpenMM` - OpenMM interface for classical MD
-    - `QMMM` - QM/MM combining Turbomole and OpenMM
+    - `QMMM` - QM/MM combining Turbomole and OpenMM, for ground and excited states
+    - `ASEModel` - Ground state dynamics with any ASE calculator, including machine learned potentials
     - `HarmonicModel` - Harmonic approximation from Hessian data
 * `mudslide` script that runs simple model trajectories
 * `mud` script providing a unified CLI with subcommands
@@ -39,6 +40,8 @@ with two or more electronic states and one or more dimensional potentials.
 * numpy
 * scipy (for Shin-Metiu model)
 * pyyaml
+* openmm (optional, for `OpenMM` and `QMMM`)
+* ase (optional, for `ASEModel`)
 
 Note: `turboparse` is bundled internally within mudslide.
 

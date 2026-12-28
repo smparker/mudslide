@@ -56,12 +56,13 @@ them to make a ``QMMM`` object.
     mm = mudslide.models.OpenMM(modeller, ff, system)
 
     qmmm = mudslide.models.QMMM(qm, mm)
-    momenta = mudslide.math.boltzmann_velocities(qmmm.mass, temperature=300.0, coords=positions) # generate boltzmann momenta
+    positions = qmmm._position # QM positions from coord, MM positions from mm.pdb
+    velocities = mudslide.math.boltzmann_velocities(qmmm.mass, temperature=300.0, coords=positions)
 
     log = mudslide.YAMLTrace() # log trajectory using YAML files
-    traj = mudslide.SurfaceHoppingMD(qmmm, # run using turbomole model
-                                 positions, # start at position from coord
-                                 momenta, # use boltzmann momenta
+    traj = mudslide.SurfaceHoppingMD(qmmm, # run using QM/MM model
+                                 positions, # start from these positions
+                                 velocities, # use boltzmann velocities
                                  1, # start on 1st excited state
                                  tracer=log, # use yaml log
                                  dt=20, # 20 a.u. time step
@@ -110,6 +111,52 @@ Solvated droplets
 Because the restraints are external forces, the center of mass motion and angular momentum
 of the droplet are not conserved, and should not be removed. See ``examples/qmmm_uracil_droplet``
 for a complete script, including a short equilibration of the solvent.
+
+``QMMM`` always takes the positions of the QM atoms from the Turbomole ``coord`` file, whatever
+they are in the MM model. If you equilibrate the solvent with OpenMM first, freeze the QM atoms
+at the geometry in ``coord`` (for example by setting their masses to zero in a copy of the
+``System``). Otherwise the solvent settles around a different geometry, and can end up too close
+to the QM atoms.
+
+Thermostat
+----------
+
+In adiabatic dynamics, the Nose-Hoover chain thermostat can act on some of the atoms only. For
+example, to thermostat the solvent but not the QM molecule:
+
+.. code-block:: python
+
+    nqm = 3 # number of QM atoms
+    natoms = qmmm.ndof // 3
+    traj = mudslide.AdiabaticMD(qmmm,
+                                positions,
+                                velocities,
+                                propagator={
+                                    "type": "nhc",
+                                    "temperature": 300,
+                                    "atoms": range(nqm, natoms)
+                                },
+                                tracer=mudslide.YAMLTrace(),
+                                dt=20,
+                                max_time=80)
+    results = traj.simulate()
+
+Without ``atoms``, the thermostat acts on all atoms.
+
+Writing XYZ files
+-----------------
+
+``mudslide.io.write_trajectory_xyz`` writes a trajectory to an XYZ file, and ``atoms`` selects
+which atoms to write, such as only the QM region:
+
+.. code-block:: python
+
+    mudslide.io.write_trajectory_xyz(qmmm, results, "all.xyz")
+    mudslide.io.write_trajectory_xyz(qmmm, results, "qm.xyz", atoms=range(nqm))
+
+The comment line of each frame has the total energy in Hartree and the time in atomic units, as
+``energy = -76.0060118151; t = 80``. Older versions of mudslide wrote ``E=-76.006; t=80``, so
+scripts that read the comment line need to be updated.
 
 Limitations
 -----------

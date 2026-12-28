@@ -11,7 +11,7 @@ on the MM atoms therefore depend on the electronic state, and the derivative cou
 the MM atoms.
 
 For more than one excited state, add `$nacme response` to `control` (mudslide changes it to
-`pseudo` with `do_etf`) and list all states, e.g. `TMModel(states=[0, 1, 2])` with
+`pseudo etf`) and list all states, e.g. `TMModel(states=[0, 1, 2])` with
 `$soes all 2`.
 
 ## Requirements
