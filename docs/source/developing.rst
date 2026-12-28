@@ -11,7 +11,7 @@ development dependencies:
 
 .. code-block:: shell
 
-    $ git clone https://github.com/smparker/mudslide.git
+    $ git clone https://gitlab.com/team-parker/mudslide.git
     $ cd mudslide
     $ pip install -e ".[dev]"
 
@@ -20,7 +20,7 @@ and ``yapf``.
 
 Running the CI Checks Locally
 ------------------------------
-The GitHub Actions CI runs three checks on every push and pull request:
+The GitLab CI runs three checks on every push:
 tests, linting, and type checking. You should run all three locally
 before pushing to make sure CI will pass.
 

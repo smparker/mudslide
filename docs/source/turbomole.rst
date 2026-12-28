@@ -32,12 +32,12 @@ and run the simulation. An example script is shown below:
 
     model = mudslide.models.TMModel(states=[0, 1]) # run using ground and first excited states
     positions = model._position # read position from the coord file
-    momenta = mudslide.math.boltzmann_velocities(model._mass, 300) * model._mass
+    velocities = mudslide.math.boltzmann_velocities(model.mass, 300)
 
     log = mudslide.YAMLTrace() # log trajectory using YAML files
     traj = mudslide.SurfaceHoppingMD(model, # run using turbomole model
                                  positions, # start at position from coord
-                                 momenta, # use boltzmann momenta
+                                 velocities, # use boltzmann velocities
                                  1, # start on 1st excited state
                                  tracer=log, # use yaml log
                                  dt=20, # 20 a.u. time step
@@ -86,6 +86,9 @@ listed from highest to lowest priority:
 
 When more than one source is configured, the explicit ``command_prefix``
 argument wins over the environment variable, which wins over the config file.
+An environment variable that is set but empty (``export MUDSLIDE_TURBOMOLE_PREFIX=``)
+counts as "no prefix": Turbomole is run directly from ``PATH``, even if the config file sets
+a prefix.
 
 
 Managing Turbomole output files
@@ -120,9 +123,11 @@ Advice
 
      * ``$soes`` data group with information on the excitations.
      * ``$nacme`` (for just states 0,1) or ``$nacme pseudo`` (for state-to-state)
-     * weight derivatives
+     * weight derivatives and a numbered integration grid (unless ``expert=True``, mudslide turns
+       on weight derivatives, converts m-grids such as ``m3`` to ``3``, and uses grid ``4`` if none is given;
+       every change is reported in a warning that names the old and new setting)
 
    * And it is recommended to have
 
      * ``$phaser``
-     * ``$do_etf``
+     * ``etf`` on the ``$nacme`` line (e.g. ``$nacme pseudo etf``)

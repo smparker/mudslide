@@ -19,6 +19,12 @@ Molecular Mechanics with OpenMM
    :members:
    :show-inheritance:
 
+ASE calculators and machine learned potentials
+----------------------------------------------
+.. automodule:: mudslide.models.ase_model
+   :members:
+   :show-inheritance:
+
 Diabatic Scattering Models
 --------------------------
 .. automodule:: mudslide.models.scattering_models

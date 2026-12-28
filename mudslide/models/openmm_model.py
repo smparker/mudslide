@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy as cp
 from typing import Any
 
 import numpy as np
@@ -84,16 +85,9 @@ class OpenMM(ElectronicModel_):
                 " probably because mudslide only understands Amber-like forces"
             ) from exc
 
-        # make dummy integrator
-        self._integrator = openmm.VerletIntegrator(0.001 *
-                                                   openmm.unit.picoseconds)
-
-        # create simulation
-        platform = openmm.Platform.getPlatformByName(platform_name)
-        properties = properties if properties is not None else {}
-        self._simulation = openmm.app.Simulation(self._pdb.topology,
-                                                 self._system, self._integrator,
-                                                 platform, properties)
+        self._platform_name = platform_name
+        self._properties = properties if properties is not None else {}
+        self._build_simulation()
 
         xyz = np.array(self._convert_openmm_position_to_au(
             pdb.getPositions())).reshape(-1)
@@ -105,6 +99,38 @@ class OpenMM(ElectronicModel_):
             [masses[e] for e in self.atom_types for i in range(3)])
         self.mass *= amu_to_au
         self.energies = np.zeros([1], dtype=np.float64)
+
+    def _build_simulation(self) -> None:
+        """Create the integrator and simulation (and context) for the current system"""
+        # make dummy integrator
+        self._integrator = openmm.VerletIntegrator(0.001 *
+                                                   openmm.unit.picoseconds)
+
+        # create simulation
+        platform = openmm.Platform.getPlatformByName(self._platform_name)
+        self._simulation = openmm.app.Simulation(self._pdb.topology,
+                                                 self._system, self._integrator,
+                                                 platform, self._properties)
+
+    def clone(self) -> OpenMM:
+        """Return a copy that owns its own system and context
+
+        OpenMM objects can't be copied with copy.deepcopy, but a System can be rebuilt
+        through its XML serialization, and the simulation only depends on the system, the
+        topology, and the platform. The (read-only) pdb and force field are shared.
+        """
+        out = cp.copy(self)
+        out._system = openmm.XmlSerializer.deserialize(
+            openmm.XmlSerializer.serialize(self._system))
+        out._build_simulation()
+        for key, val in vars(out).items():
+            if isinstance(val, np.ndarray):
+                setattr(out, key, np.copy(val))
+        return out
+
+    def __deepcopy__(self, memo: Any) -> OpenMM:
+        memo[id(self)] = out = self.clone()
+        return out
 
     def _convert_au_position_to_openmm(self, xyz: np.ndarray) -> Any:
         """Convert position from bohr to nanometer using OpenMM units"""

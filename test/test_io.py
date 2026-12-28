@@ -188,10 +188,8 @@ def test_comment_line_format(tmp_path):
         lines = f.readlines()
 
     comment = lines[1].strip()
-    assert "E=" in comment
-    assert "t=" in comment
-    assert "-123.456" in comment
-    assert "42" in comment
+    assert comment.startswith("energy = -123.4560000000;")
+    assert "t = 42" in comment
 
 
 def test_position_reshaping(tmp_path):
@@ -221,3 +219,24 @@ def test_position_reshaping(tmp_path):
     assert float(parts2[1]) == pytest.approx(4.0 * bohr_to_angstrom, abs=1e-8)
     assert float(parts2[2]) == pytest.approx(5.0 * bohr_to_angstrom, abs=1e-8)
     assert float(parts2[3]) == pytest.approx(6.0 * bohr_to_angstrom, abs=1e-8)
+
+
+def test_trajectory_xyz_selected_atoms(tmp_path):
+    """Only the requested atoms are written, e.g. the QM region of a QM/MM model"""
+    model = _make_mock_model(natom=3, ndim=3, atom_types=["H", "O", "N"])
+    trace = [{
+        "energy": -1.0,
+        "time": 0.0,
+        "position": np.arange(9, dtype=float)
+    }]
+    filename = os.path.join(str(tmp_path), "subset.xyz")
+
+    write_trajectory_xyz(model, trace, filename, atoms=[0, 2])
+
+    with open(filename, "r") as f:
+        lines = f.read().split("\n")
+    assert lines[0].strip() == "2"
+    assert lines[2].split()[0] == "H"
+    assert lines[3].split()[0] == "N"
+    assert np.allclose([float(x) for x in lines[3].split()[1:]], np.array([6, 7, 8]) *
+                       0.529177210903, atol=1e-5)

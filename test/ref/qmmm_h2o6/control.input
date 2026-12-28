@@ -49,7 +49,8 @@ $grad    file=gradient
 $forceapprox    file=forceapprox
 $dft
    functional pbe
-   gridsize   m3
+   gridsize   4
+   weight derivatives
 $disp3
 $ricore      500
 $rij

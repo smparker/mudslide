@@ -107,3 +107,35 @@ class TestOpenMM:
         assert np.allclose(results[-1]["position"], xref)
         assert np.allclose(results[-1]["velocity"], vref, rtol=1e-7)
 
+    def test_clone(self, h2o5_mm):
+        """A clone has its own System and Context but gives identical results"""
+        mm = h2o5_mm
+        X = np.copy(mm._position)
+        mm.compute(X)
+
+        other = mm.clone()
+        assert other._system is not mm._system
+        assert other._simulation is not mm._simulation
+
+        Xmoved = np.copy(X)
+        Xmoved[0] += 0.1
+        other.compute(Xmoved)
+        assert not np.isclose(other.energies[0], mm.energies[0])
+        assert np.allclose(mm._position, X)
+
+        other.compute(X)
+        assert np.isclose(other.energies[0], mm.energies[0])
+        assert np.allclose(other._force, mm._force)
+
+        # modifying the clone's system does not leak into the original
+        nonbonded = [f for f in other._system.getForces()
+                     if isinstance(f, openmm.NonbondedForce)][0]
+        nonbonded.setParticleParameters(0, 0.0, 1.0, 0.0)
+        assert nonbonded.getParticleParameters(0)[0] != [f for f in mm._system.getForces()
+            if isinstance(f, openmm.NonbondedForce)][0].getParticleParameters(0)[0]
+
+        # copy.deepcopy goes through clone
+        import copy
+        third = copy.deepcopy(mm)
+        third.compute(X)
+        assert np.allclose(third._force, mm._force)

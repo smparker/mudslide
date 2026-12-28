@@ -58,7 +58,6 @@ Mudslide is a Python nonadiabatic molecular dynamics library at version 0.12.0. 
 
 - **Add MANIFEST.in**: Not present — could cause missing files in source distributions (e.g., example files, test data).
 - **Add `py.typed` marker**: For PEP 561 compliance, add a `py.typed` file so downstream users get type checking benefits.
-- **Consider dropping Python 3.9**: If 1.0 is coming soon, 3.9 reaches EOL October 2025. Supporting 3.10+ simplifies code (e.g., `match` statements, `X | Y` union types).
 
 ---
 

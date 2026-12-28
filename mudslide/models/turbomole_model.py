@@ -30,11 +30,15 @@ from .electronics import ElectronicModel_
 
 
 def _resolve_command_prefix(explicit: Optional[str]) -> Optional[str]:
-    """Resolve command_prefix: explicit arg > env var > config file."""
+    """Resolve command_prefix: explicit arg > env var > config file.
+
+    An env var that is set but empty means "no prefix" (run the host install directly) and
+    takes precedence over the config file.
+    """
     if explicit is not None:
         return explicit
     env = os.environ.get("MUDSLIDE_TURBOMOLE_PREFIX")
-    if env:
+    if env is not None:
         return env
     return get_config("turbomole.command_prefix")
 
@@ -61,7 +65,7 @@ def turbomole_is_installed_or_prefixed() -> bool:
     :return: True if turbomole is installed or a command prefix is set, False otherwise
     """
     command_prefix = _resolve_command_prefix(None)
-    return turbomole_is_installed() or (command_prefix is not None)
+    return turbomole_is_installed() or bool(command_prefix)
 
 
 def verify_module_output(module: str, data_dict: dict, stderr: str) -> None:
@@ -133,6 +137,9 @@ class TurboControl:
 
         # list of data groups and which file they are in, used to avoid rerunning sdg too much
         self.dg_in_file: Dict[str, str] = {}
+
+        # set once add_point_charges has been called
+        self.has_point_charges = False
 
     def _build_command(self, cmd: list, cwd: Optional[str] = None) -> tuple:
         """Build command with prefix and working directory handling.
@@ -240,8 +247,11 @@ class TurboControl:
                 shutil.copy(os.path.join(os.path.abspath(self.workdir), f),
                             dest)
 
-    def use_weight_derivatives(self, use: bool = True) -> None:
-        """Check if weight derivatives are used in the control file"""
+    def use_weight_derivatives(self, use: bool = True) -> bool:
+        """Turn weight derivatives on or off in the control file
+
+        Returns True if the control file was changed.
+        """
         sdg_dft = self.sdg("dft", show_body=True)
         if use:  # make sure weight derivatives turned on
             if "weight derivatives" not in sdg_dft:
@@ -249,6 +259,7 @@ class TurboControl:
                 self.adg("dft",
                          current_dft + [" weight derivatives"],
                          newline=True)
+                return True
         else:  # remove weight derivatives
             if "weight derivatives" in sdg_dft:
                 current_dft = sdg_dft.split("\n")
@@ -256,6 +267,40 @@ class TurboControl:
                     "dft",
                     [x for x in current_dft if "weight derivatives" not in x],
                     newline=True)
+                return True
+        return False
+
+    def use_numbered_grid(self, default: int = 4) -> Optional[str]:
+        """Make sure the DFT integration grid is a numbered grid, not an m-grid
+
+        An m-grid (m3, m4, m5) is replaced by the numbered grid (3, 4, 5). If no gridsize
+        is given, the default numbered grid is added.
+
+        Returns a description of the change (e.g. "gridsize m3 -> 3"), or None if the control
+        file was left alone.
+        """
+        sdg_dft = self.sdg("dft", show_body=True)
+        lines = sdg_dft.split("\n")
+        regex = re.compile(r"^(\s*gridsize\s+)m(\d+)\s*$")
+        found = False
+        change = None
+        new_lines = []
+        for line in lines:
+            if re.match(r"^\s*gridsize\b", line):
+                found = True
+                new_line = regex.sub(r"\g<1>\g<2>", line)
+                if new_line != line:
+                    change = (f"changed the integration grid from "
+                              f"'{line.split()[1]}' to '{new_line.split()[1]}' "
+                              "(m-grids are not accurate enough for dynamics)")
+                line = new_line
+            new_lines.append(line)
+        if not found:
+            new_lines.append(f" gridsize {default}")
+            change = f"no integration grid was specified, so set the grid to '{default}'"
+        if change is not None:
+            self.adg("dft", new_lines, newline=True)
+        return change
 
     def run_single(self,
                    module: str,
@@ -359,18 +404,16 @@ class TurboControl:
             drvopt_lines += [" point charges"]
             self.adg("drvopt", drvopt_lines, newline=True)
         self.adg("point_charge_gradients", [f"file={self.pcgrad_file}"])
+        self.has_point_charges = True
 
-    def read_point_charge_gradients(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Read point charges and gradients from the control file
+    def add_pcnac(self) -> None:
+        """Ask egrad for nonadiabatic couplings on the point charges (``pcnac`` in $nacme)"""
+        nacme = self.sdg("nacme")[6:].strip()  # skip past $nacme
+        if "pcnac" not in nacme:
+            self.adg("nacme", nacme + " pcnac")
 
-        point charges in dg $point_charges
-        gradients in dg $point_charge_gradients
-
-        Returns: (coords, charges, gradients) where coords is a numpy
-                 array of shape (nq, 3) with coordinates in Bohr
-        """
-
-        # read point charges
+    def _read_point_charges(self) -> tuple[np.ndarray, np.ndarray]:
+        """Read point charge coordinates and charges from dg $point_charges"""
         pc = self.sdg("point_charges", show_body=True, show_keyword=False)
         pc_list = pc.rstrip().split("\n")
         nq = len(pc_list)
@@ -380,20 +423,66 @@ class TurboControl:
             p_list = p.split()
             coords[i, :] = [float(val) for val in p_list[:3]]
             charges[i] = float(p_list[3])
+        return coords, charges
 
-        # read point charge gradients
-        pcgrad = self.sdg("point_charge_gradients",
-                          show_body=True,
-                          show_keyword=False)
-        pcgrad_list = pcgrad.rstrip().split("\n")
-        gradients = np.zeros((nq, 3))
-        for i, p in enumerate(pcgrad_list):
-            p_list = p.split()
-            gradients[i, :] = [
-                float(val.replace('D', 'e')) for val in p_list[:3]
-            ]
+    def read_point_charge_data(
+        self
+    ) -> tuple[np.ndarray, np.ndarray, Dict[int, np.ndarray], Dict[tuple[int, int],
+                                                                    np.ndarray]]:
+        """Read point charges and everything Turbomole wrote to $point_charge_gradients
 
-        return coords, charges, gradients
+        The group has either a single unlabeled block (ridft/rdgrad, the ground state
+        gradient) or, from egrad with $nacme, labeled blocks::
+
+            exgradient state=  n
+            nacvector bra=  i  ket=  j
+
+        Returns: (coords, charges, gradients, couplings) where coords is of shape (nq, 3)
+                 in Bohr, gradients maps state -> (nq, 3), and couplings maps (bra, ket)
+                 -> (nq, 3). Unlabeled blocks are stored as state 0.
+        """
+        coords, charges = self._read_point_charges()
+        nq = len(charges)
+
+        pcgrad = self.sdg("point_charge_gradients", show_body=True, show_keyword=False)
+
+        gradients: Dict[int, np.ndarray] = {}
+        couplings: Dict[tuple[int, int], np.ndarray] = {}
+        target: Optional[np.ndarray] = None
+        nrows = 0
+        for line in pcgrad.split("\n"):
+            fields = line.replace("=", " ").split()
+            if not fields:
+                continue
+            if fields[0] == "exgradient":
+                state = int(fields[2])
+                target = gradients[state] = np.zeros((nq, 3))
+                nrows = 0
+            elif fields[0] == "nacvector":
+                key = (int(fields[2]), int(fields[4]))
+                target = couplings[key] = np.zeros((nq, 3))
+                nrows = 0
+            else:
+                if target is None:
+                    # legacy unlabeled block
+                    target = gradients[0] = np.zeros((nq, 3))
+                    nrows = 0
+                if nrows < nq:
+                    target[nrows, :] = [float(val.replace('D', 'e')) for val in fields[:3]]
+                    nrows += 1
+
+        return coords, charges, gradients, couplings
+
+    def read_point_charge_gradients(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Read point charges and the ground state gradient on them from the control file
+
+        Returns: (coords, charges, gradients) where coords is a numpy
+                 array of shape (nq, 3) with coordinates in Bohr
+        """
+        coords, charges, gradients, _ = self.read_point_charge_data()
+        if 0 not in gradients:
+            raise ExternalCodeError("No ground state point charge gradients found")
+        return coords, charges, gradients[0]
 
 
 class TMModel(ElectronicModel_):
@@ -478,6 +567,42 @@ class TMModel(ElectronicModel_):
 
         self.exopt_all = exopt_all
 
+        # forces and couplings on external point charges (see add_point_charges), shapes
+        # (nstates, 3 nq) and (nstates, nstates, 3 nq); allocated when first read
+        self._pc_force: Optional[np.ndarray] = None
+        self._pc_forces_available = np.zeros(self._nstates, dtype=bool)
+        self._pc_derivative_coupling: Optional[np.ndarray] = None
+        self._pc_derivative_couplings_available = np.zeros((self._nstates, self._nstates),
+                                                           dtype=bool)
+
+    def _store_point_charge_data(self, keep_couplings: bool = False) -> None:
+        """Save what the module that just ran wrote to $point_charge_gradients
+
+        Each module overwrites the whole data group (egrad does not repeat the ground state
+        gradient from rdgrad), so this has to be called after every module. With
+        keep_couplings, couplings that are already stored are not replaced, so they stay
+        consistent in phase with the couplings on the QM atoms from the first egrad run.
+        """
+        if not self.control.has_point_charges:
+            return
+        _, charges, gradients, couplings = self.control.read_point_charge_data()
+        nq3 = 3 * len(charges)
+        if self._pc_force is None or self._pc_force.shape[1] != nq3:
+            self._pc_force = np.zeros((self.nstates, nq3))
+            self._pc_derivative_coupling = np.zeros((self.nstates, self.nstates, nq3))
+        assert self._pc_derivative_coupling is not None
+
+        for state, grad in gradients.items():
+            self._pc_force[state, :] = -grad.flatten()
+            self._pc_forces_available[state] = True
+        for (i, j), nac in couplings.items():
+            if keep_couplings and self._pc_derivative_couplings_available[i, j]:
+                continue
+            self._pc_derivative_coupling[i, j, :] = nac.flatten()
+            self._pc_derivative_coupling[j, i, :] = -nac.flatten()
+            self._pc_derivative_couplings_available[i, j] = True
+            self._pc_derivative_couplings_available[j, i] = True
+
     def apply_suggested_parameters(self) -> None:
         """ Apply suggested parameters for Turbomole to work well with NAMD
 
@@ -485,23 +610,40 @@ class TMModel(ElectronicModel_):
         is set up to work well with NAMD, including:
         - using pseudowavefunction couplings with ETFs
         - using weight derivatives
+        - using a numbered integration grid (m-grids are converted, default is 4)
         - using phaser to adjust phases
         """
 
-        # weight derivatives are mandatory
-        self.control.use_weight_derivatives(use=True)
+        changes = []
 
-        # prefer psuedowavefunction couplings with ETFs
-        sdg_nac = self.control.sdg("nacme")[6:].strip()  # skip past $nacme
-        update_nac = False
-        if "response" in sdg_nac:
-            update_nac = True
-            sdg_nac = sdg_nac.replace("response", "pseudo")
-        if "do_etf" not in sdg_nac:
-            update_nac = True
-            sdg_nac += " do_etf"
-        if update_nac:
-            self.control.adg("nacme", sdg_nac)
+        # weight derivatives are mandatory
+        if self.control.use_weight_derivatives(use=True):
+            changes.append("turned on weight derivatives in $dft")
+
+        # m-grids are not accurate enough for dynamics
+        grid_change = self.control.use_numbered_grid()
+        if grid_change is not None:
+            changes.append(grid_change)
+
+        # prefer psuedowavefunction couplings with ETFs, which only matters if there are
+        # excited states
+        if any(s != 0 for s in self.states):
+            sdg_nac = self.control.sdg("nacme")[6:].strip()  # skip past $nacme
+            old_nac = sdg_nac
+            if "response" in sdg_nac:
+                sdg_nac = sdg_nac.replace("response", "pseudo")
+            if "etf" not in sdg_nac:  # Turbomole looks for "etf" on the $nacme line
+                sdg_nac = (sdg_nac + " etf").strip()
+            if sdg_nac != old_nac:
+                self.control.adg("nacme", sdg_nac)
+                changes.append(f"changed $nacme from '{old_nac}' to '{sdg_nac}'")
+
+        if changes:
+            msg = ("Mudslide modified the Turbomole control file in '" +
+                   os.path.join(self.control.workdir, self.control.control_file) +
+                   "' to suit nonadiabatic dynamics:\n  - " + "\n  - ".join(changes) +
+                   "\nPass expert=True to TMModel to use the control file exactly as written.")
+            warnings.warn(msg, stacklevel=2)
 
         # probably force phaser on as well
 
@@ -559,6 +701,11 @@ class TMModel(ElectronicModel_):
         # which forces are actually found?
         self._force = np.zeros((self.nstates, self.ndof))
         self._forces_available = np.zeros(self.nstates, dtype=bool)
+        self._pc_force = None
+        self._pc_derivative_coupling = None
+        self._pc_forces_available = np.zeros(self.nstates, dtype=bool)
+        self._pc_derivative_couplings_available = np.zeros((self.nstates, self.nstates),
+                                                           dtype=bool)
 
         gradients = range(self.nstates) if (gradients is None or
                                             self.exopt_all) else gradients
@@ -586,12 +733,16 @@ class TMModel(ElectronicModel_):
         grad_str = ",".join(str(s) for s in excited_grads)
         self.control.adg("exopt", grad_str)
 
-        for turbomole_module in modules_to_run.values():
+        for role, turbomole_module in modules_to_run.items():
             module_outpath = outpath.parent / f"tm.{turbomole_module}.current"
             module_data = self.control.run_single(turbomole_module,
                                                   outname=module_outpath)
             data_dict.update(module_data)
             module_outfiles.append(module_outpath)
+            # the energy module does not touch the point charge gradients, so anything
+            # in the data group would be left over from a previous geometry
+            if role != "gs_energy":
+                self._store_point_charge_data()
 
         # Combine individual output files into one
         with open(outpath, "w", encoding='utf-8') as combined:
@@ -737,6 +888,7 @@ class TMModel(ElectronicModel_):
             module_data = self.control.run_single(gs_module,
                                                   outname=module_outpath)
             module_outpath.rename(outpath)
+            self._store_point_charge_data(keep_couplings=True)
 
             dE0 = np.array(module_data[gs_module]["gradient"][0]["d/dR"])
             self._force[0, :] = -dE0.flatten()
@@ -760,6 +912,7 @@ class TMModel(ElectronicModel_):
             module_data = self.control.run_single(es_module,
                                                   outname=module_outpath)
             module_outpath.rename(outpath)
+            self._store_point_charge_data(keep_couplings=True)
 
             # egrad updates to gradients
             for g in module_data[es_module]["gradient"]:

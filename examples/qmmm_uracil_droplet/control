@@ -1,0 +1,42 @@
+$disp3
+$title
+$symmetry c1
+$redundant    file=coord
+$coord    file=coord
+$atoms
+    basis =def2-SVP
+    jbas  =def2-SVP
+$basis    file=basis
+$scfmo    file=mos
+$closed shells
+ a       1-29                                   ( 2 )
+$scfiterlimit      100
+$scfdamp   start=0.300  step=0.050  min=0.100
+$scfdiis
+$maxcor   2500 MiB  per_core
+$scforbitalshift  automatic=.1
+$energy    file=energy
+$grad    file=gradient
+$dft
+    functional   pbe
+    gridsize   4
+    weight derivatives
+$scfconv   7
+$ricore      500
+$rij
+$jbas    file=auxbasis
+$rundimensions
+   natoms=12
+$last step     ridft
+$xctype GGA (not to be modified here)
+$last SCF energy change = -.15552928E-08
+$charge from ridft
+         -0.000 (not to be modified here)
+$dipole from ridft
+  x    -0.57487435574164    y    -1.47878720595649    z     0.00125692222483    a.u.
+   | dipole | =    4.0327607382  debye
+$optinfo file=optinfo
+$orbital_max_rnorm 0.31051251180762E-05
+$subenergy  Etot         E1                  Ej                Ex                 Ec                 En                 Disp
+-414.0735030612    -1264.752350230     550.6062954373    -51.69668823025    -1.974732176211     353.7481910529    -.4218915367245E-02
+$end

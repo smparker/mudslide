@@ -5,6 +5,7 @@
 import numpy as np
 import os
 import shutil
+import warnings
 import pytest
 from pathlib import Path
 import mudslide
@@ -181,3 +182,91 @@ def test_get_gs_ex_properties(tm_setup):
                 np.testing.assert_almost_equal(act_tau[s1][s2],
                                                ref_tau[s1][s2],
                                                decimal=6)
+
+
+@pytest.mark.skipif(not mudslide.models.turbomole_model.turbomole_is_installed_or_prefixed(),
+                    reason="Turbomole must be installed")
+@pytest.mark.parametrize("gridline,expected", [("   gridsize   m3\n", "gridsize 3"),
+                                               ("   gridsize   5\n", "gridsize 5"),
+                                               ("", "gridsize 4")])
+def test_numbered_grid(tmp_path, gridline, expected):
+    """m-grids become numbered grids, numbered grids are kept, and the default is 4"""
+    src = os.path.join(os.path.dirname(__file__), "ref", "qmmm_h2o6", "control.input")
+    text = open(src, encoding="utf-8").read()
+    text = text.replace("   gridsize   4\n", gridline)
+    (tmp_path / "control").write_text(text)
+
+    ctl = mudslide.models.turbomole_model.TurboControl(workdir=str(tmp_path))
+    ctl.use_numbered_grid()
+    dft = ctl.sdg("dft", show_body=True)
+    assert expected in [" ".join(x.split()) for x in dft.split("\n")]
+    assert dft.count("gridsize") == 1
+
+
+def test_apply_suggested_parameters_reports_changes(tmp_path):
+    """Changes made to the control file are announced, with the old and new grid"""
+    if not mudslide.models.turbomole_model.turbomole_is_installed_or_prefixed():
+        pytest.skip("Turbomole must be installed")
+    src = os.path.join(os.path.dirname(__file__), "ref", "qmmm_h2o6")
+    for fil in os.listdir(src):
+        if fil.endswith(".input"):
+            shutil.copy(os.path.join(src, fil), tmp_path / fil[:-6])
+    text = (tmp_path / "control").read_text().replace("gridsize   4", "gridsize   m3")
+    text = text.replace("   weight derivatives\n", "")
+    (tmp_path / "control").write_text(text)
+
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        with pytest.warns(UserWarning, match=r"grid from 'm3' to '3'") as record:
+            TMModel([0])
+    finally:
+        os.chdir(cwd)
+    msg = str(record[0].message)
+    assert "weight derivatives" in msg
+    assert "expert=True" in msg
+
+
+@pytest.mark.parametrize("nacme,expected", [("response", "pseudo etf"),
+                                            ("pseudo", "pseudo etf"),
+                                            ("pseudo etf", "pseudo etf")])
+def test_nacme_etf_option(tmp_path, nacme, expected):
+    """ETFs are requested with 'etf' on the $nacme line, and not duplicated"""
+    if not mudslide.models.turbomole_model.turbomole_is_installed_or_prefixed():
+        pytest.skip("Turbomole must be installed")
+    src = os.path.join(os.path.dirname(__file__), "ref", "qmmm_h2o6_es")
+    for fil in os.listdir(src):
+        if fil.endswith(".input"):
+            shutil.copy(os.path.join(src, fil), tmp_path / fil[:-6])
+    text = (tmp_path / "control").read_text()
+    text = text.replace("$nacme response", "$nacme " + nacme)
+    (tmp_path / "control").write_text(text)
+
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        model = TMModel([0, 1, 2])
+    finally:
+        os.chdir(cwd)
+    assert model.control.sdg("nacme")[6:].split() == expected.split()
+
+
+def test_ground_state_leaves_nacme_alone(tmp_path):
+    """Couplings are only relevant with excited states, so a ground state model has no $nacme"""
+    if not mudslide.models.turbomole_model.turbomole_is_installed_or_prefixed():
+        pytest.skip("Turbomole must be installed")
+    src = os.path.join(os.path.dirname(__file__), "ref", "qmmm_h2o6")
+    for fil in os.listdir(src):
+        if fil.endswith(".input"):
+            shutil.copy(os.path.join(src, fil), tmp_path / fil[:-6])
+
+    cwd = os.getcwd()
+    os.chdir(tmp_path)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            model = TMModel([0])
+    finally:
+        os.chdir(cwd)
+    workdir_control = os.path.join(model.control.workdir, "control")
+    assert "nacme" not in open(workdir_control, encoding="utf-8").read()

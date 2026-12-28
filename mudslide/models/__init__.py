@@ -10,3 +10,4 @@ from .harmonic_model import *
 from .openmm_model import *
 from .qmmm_model import *
 from .yucca_model import *
+from .ase_model import *
