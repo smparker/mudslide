@@ -1,4 +1,4 @@
-# Mudslide [![Build Status](https://github.com/smparker/mudslide/actions/workflows/python-package.yml/badge.svg)](https://github.com/smparker/mudslide/actions/workflows/python-package.yml) [![Documentation Status](https://readthedocs.org/projects/mudslide/badge/?version=latest)](https://mudslide.readthedocs.io/en/latest/?badge=latest)
+# Mudslide [![Build Status](https://gitlab.com/team-parker/mudslide/badges/master/pipeline.svg)](https://gitlab.com/team-parker/mudslide/-/pipelines?ref=master) [![Documentation Status](https://readthedocs.org/projects/mudslide/badge/?version=latest)](https://mudslide.readthedocs.io/en/latest/?badge=latest)
 A Python library for nonadiabatic molecular dynamics, implementing Fewest Switches Surface Hopping (FSSH)
 and related methods. Includes Tully's model problems (Tully, J.C. _J. Chem. Phys._ (1990) **93** 1061)
 as well as interfaces to ab initio electronic structure codes. Supports diabatic and adiabatic models
@@ -37,11 +37,13 @@ with two or more electronic states and one or more dimensional potentials.
 * `mudslide-surface` script that prints 1D surfaces and couplings
 
 ## Requirements
-* numpy
-* scipy (for Shin-Metiu model)
+* Python 3.10 or newer
+* numpy (1.19 or newer)
+* scipy
 * pyyaml
 * openmm (optional, for `OpenMM` and `QMMM`)
 * ase (optional, for `ASEModel`)
+* yucca (optional, for `YuccaModel`; built with its Python module, not on PyPI)
 
 Note: `turboparse` is bundled internally within mudslide.
 
