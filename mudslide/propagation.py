@@ -46,8 +46,7 @@ def propagate_interpolated_rk4(rho0: np.ndarray, h0: np.ndarray,
     """Propagate density matrix using linearly interpolated quantities and RK4.
 
     Propagate density matrix forward by linearly interpolating all quantities
-    and using RK4. Note: this is split off so a faster version could hypothetically be
-    implemented.
+    and using RK4.
 
     Parameters
     ----------
@@ -88,37 +87,34 @@ def propagate_interpolated_rk4(rho0: np.ndarray, h0: np.ndarray,
     W11 = np.linalg.multi_dot([vecs.T, TV11, vecs])
     W01 = np.linalg.multi_dot([vecs.T, TV01, vecs])
 
-    def ydot(rho: np.ndarray, t: float) -> np.ndarray:
-        """Calculate time derivative of density matrix.
+    # RK4 only needs the Hamiltonian at the start, middle, and end of each inner step, so
+    # compute all of them at once, in the interaction picture. The first index is time.
+    t = np.linspace(0.0, dt, 2 * nsteps + 1)
+    w1 = (t / dt).reshape([-1, 1, 1])
+    w0 = 1.0 - w1
+    ergs = np.exp(1j * np.outer(t, eigs))
+    phases = ergs[:, :, np.newaxis] * ergs[:, np.newaxis, :].conj()
 
-        Parameters
-        ----------
-        rho : np.ndarray
-            Current density matrix
-        t : float
-            Current time point
+    H = H0 * (w0 - 1.0) + H1 * w1
+    Hbar = H - 1j * (w0 * w0 * W00 + w1 * w1 * W11 + w0 * w1 * W01)
+    generators = -1j * Hbar * phases
 
-        Returns
-        -------
-        ArrayLike
-            Time derivative of density matrix
-        """
-        assert t >= 0.0 and t <= dt
-        w0 = 1.0 - t / dt
-        w1 = t / dt
-
-        ergs = np.exp(1j * eigs * t).reshape([1, -1])
-        phases = np.dot(ergs.T, ergs.conj())
-
-        H = H0 * (w0 - 1.0) + H1 * w1
-        Hbar = H - 1j * (w0 * w0 * W00 + w1 * w1 * W11 + w0 * w1 * W01)
-        HI = Hbar * phases
-
-        out = -1j * (np.dot(HI, rho) - np.dot(rho, HI))
-        return out
+    def ydot(rho: np.ndarray, generator: np.ndarray) -> np.ndarray:
+        """Calculate time derivative of density matrix, -i [H, rho]."""
+        return np.dot(generator, rho) - np.dot(rho, generator)
 
     tmprho = np.linalg.multi_dot([vecs.T, rho0, vecs])
-    tmprho = rk4(tmprho, ydot, 0.0, dt, nsteps)
+    h = dt / nsteps
+    for i in range(nsteps):
+        start, middle, end = generators[2 * i:2 * i + 3]
+
+        k1 = ydot(tmprho, start)
+        k2 = ydot(tmprho + 0.5 * h * k1, middle)
+        k3 = ydot(tmprho + 0.5 * h * k2, middle)
+        k4 = ydot(tmprho + h * k3, end)
+
+        tmprho = tmprho + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+
     ergs = np.exp(1j * eigs * dt).reshape([1, -1])
     phases = np.dot(ergs.T.conj(), ergs)
 
