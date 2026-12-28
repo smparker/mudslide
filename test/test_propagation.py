@@ -5,6 +5,7 @@
 import numpy as np
 import pytest
 
+import mudslide
 from mudslide.models.electronics import transform_gradient
 from mudslide.propagation import propagate_interpolated_rk4, rk4
 
@@ -64,3 +65,19 @@ def test_transform_gradient(nbasis, nstates, ndof):
     ref = np.einsum("ip,xij,jq->pqx", coeff, dV, coeff)
     assert out.shape == (nstates, nstates, ndof)
     np.testing.assert_allclose(out, ref, atol=1e-13)
+
+
+@pytest.mark.parametrize("cls", [mudslide.SurfaceHoppingMD, mudslide.AugmentedFSSH,
+                                 mudslide.Ehrenfest, mudslide.AdiabaticMD])
+def test_last_velocity(cls):
+    """last_velocity is the velocity from the previous step, not an alias of the current one"""
+    if cls is mudslide.AdiabaticMD:
+        model, state = mudslide.models.HarmonicModel([0.0], 0.0, [[0.01]], [2000.0]), []
+    else:
+        model, state = mudslide.models.TullySimpleAvoidedCrossing(), [0]
+    traj = cls(model, [-1.0], [0.01], *state, dt=5.0, max_steps=3, report_file=None)
+    log = traj.simulate()
+
+    np.testing.assert_array_equal(traj.velocity, log[-1]["velocity"])
+    np.testing.assert_array_equal(traj.last_velocity, log[-2]["velocity"])
+    assert traj.velocity[0] != traj.last_velocity[0]

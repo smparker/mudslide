@@ -73,7 +73,7 @@ class VVPropagator(Propagator_):
             last_acceleration = acceleration
             acceleration = traj.force(traj.electronics) / traj.mass
 
-            traj.last_velocity = traj.velocity
+            traj.last_velocity[:] = traj.velocity  # copy, since velocity is updated in place
             traj.velocity += 0.5 * (last_acceleration + acceleration) * dt
 
             # optionally remove COM motion and total angular momentum

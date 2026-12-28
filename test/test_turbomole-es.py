@@ -109,6 +109,8 @@ def test_get_gs_ex_properties(tm_es_setup):
     # response equations agree between builds to about 1e-6 in the forces, and the errors
     # propagate into the dynamics (positions at t=2 by ~1e-7). The tolerances are about an order
     # of magnitude above the differences seen between builds, and far below any real change.
+    # The density matrix and prob_cum were regenerated later, with Turbomole on a Mac, because
+    # last_velocity used to be wrong.
     for t in ref_times:
         available = results[1][t]["electronics"]["forces_available"]
         for s in states:

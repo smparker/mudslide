@@ -24,15 +24,15 @@ def test_tully_avoided_crossing_cumulative():
     # Test properties at step 600
     step_600 = log_list[600]
     assert step_600["time"] == pytest.approx(600.0)
-    assert step_600["hopping"] == pytest.approx(0.0011025058087533923)  # No hopping at this step
-    assert step_600["prob_cum"] == pytest.approx(0.04597172379011495)  # Cumulative probability
+    assert step_600["hopping"] == pytest.approx(0.0011027614835685006)  # No hopping at this step
+    assert step_600["prob_cum"] == pytest.approx(0.045980022870626296)  # Cumulative probability
     assert step_600["zeta"] == pytest.approx(0.0957267487289587)  # Random number for hopping
 
     # Test properties at step 800
     step_800 = log_list[800]
     assert step_800["time"] == pytest.approx(800.0)
-    assert step_800["hopping"] == pytest.approx(0.0031239680338338203)  # No hopping at this step
-    assert step_800["prob_cum"] == pytest.approx(0.07770987897120947)  # Cumulative probability
+    assert step_800["hopping"] == pytest.approx(0.0031245084113149363)  # No hopping at this step
+    assert step_800["prob_cum"] == pytest.approx(0.07772898167451488)  # Cumulative probability
     assert step_800["zeta"] == pytest.approx(0.26871620122784523)  # Random number for hopping
 
 def test_forced_hop():
@@ -75,13 +75,13 @@ def test_tully_avoided_crossing_cumulative_integrated():
     # Test properties at step 600
     step_600 = log_list[600]
     assert step_600["time"] == pytest.approx(600.0)
-    assert step_600["hopping"] == pytest.approx(0.0011025058087533923)  # No hopping at this step
-    assert step_600["prob_cum"] == pytest.approx(0.047061968340092575)  # Cumulative probability
+    assert step_600["hopping"] == pytest.approx(0.0011027614835685006)  # No hopping at this step
+    assert step_600["prob_cum"] == pytest.approx(0.0470706673659132)  # Cumulative probability
     assert step_600["zeta"] == pytest.approx(0.10062369515892865)  # Random number for hopping
 
     # Test properties at step 800
     step_800 = log_list[800]
     assert step_800["time"] == pytest.approx(800.0)
-    assert step_800["hopping"] == pytest.approx(0.0031239680338338203)  # No hopping at this step
-    assert step_800["prob_cum"] == pytest.approx(0.08089544003192849)  # Cumulative probability
+    assert step_800["hopping"] == pytest.approx(0.0031245084113149363)  # No hopping at this step
+    assert step_800["prob_cum"] == pytest.approx(0.08091615249615484)  # Cumulative probability
     assert step_800["zeta"] == pytest.approx(0.31295366096108956)  # Random number for hopping
