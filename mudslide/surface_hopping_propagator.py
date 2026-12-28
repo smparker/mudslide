@@ -63,7 +63,7 @@ class SHVVPropagator(Propagator_):
             # Update velocity using Velocity Verlet
             last_acceleration = traj.force(traj.last_electronics) / traj.mass
             this_acceleration = traj.force(traj.electronics) / traj.mass
-            traj.last_velocity = traj.velocity
+            traj.last_velocity[:] = traj.velocity  # copy, since velocity is updated in place
             traj.velocity += 0.5 * (last_acceleration + this_acceleration) * dt
 
             # now propagate the electronic wavefunction to the new time

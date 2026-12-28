@@ -403,10 +403,9 @@ class AugmentedFSSH(SurfaceHoppingMD):
             eps, co = np.linalg.eigh(H)
             expiht = np.exp(-1j * dt * np.subtract.outer(eps, eps))
 
-            RR = np.einsum("pi,xpq,qj->xij", co.conj(),
-                           self.delR + 0.5 * dt * last_delV, co)
-            self.delR = np.einsum("pi,xij,qj->xpq", co, RR * expiht,
-                                  co.conj()) + 0.5 * dt * this_delV
+            co_dag = co.conj().T
+            RR = co_dag @ (self.delR + 0.5 * dt * last_delV) @ co
+            self.delR = co @ (RR * expiht) @ co_dag + 0.5 * dt * this_delV
         elif self.augmented_integration == "rk4":
 
             def ydot(RR: np.ndarray, t: float) -> np.ndarray:
@@ -449,15 +448,16 @@ class AugmentedFSSH(SurfaceHoppingMD):
             kernel = dt * poisson_prob_scale(
                 -1j * dt * np.subtract.outer(eps, eps))
 
-            delF = np.einsum("pi,pqx,qj->xij", co.conj(), delF, co) * kernel
-            PP = np.einsum("pi,xpq,qj->xij", co.conj(), self.delP, co)
-            rho = np.einsum("pi,pq,qj->ij", co.conj(), self.rho, co)
+            # transform to the eigenbasis of H, with the nuclear coordinate as first index
+            co_dag = co.conj().T
+            delF = (co_dag @ np.moveaxis(delF, -1, 0) @ co) * kernel
+            PP = co_dag @ self.delP @ co
+            rho = co_dag @ self.rho @ co
 
-            FF = 0.5 * (np.einsum("xik,kj->xij", delF, rho) +
-                        np.einsum("ik,xkj->xij", rho, delF))
+            FF = 0.5 * (delF @ rho + rho @ delF)
 
             Pt = (PP + FF) * expiht
-            self.delP = np.einsum("pi,xij,qj->xpq", co, Pt, co.conj())
+            self.delP = co @ Pt @ co_dag
         elif self.augmented_integration == "rk4":
             dFrho_comm = np.einsum("prx,rq->xpq", delF, self.rho) + np.einsum(
                 "pr,rqx->xpq", self.rho, delF)
