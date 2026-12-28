@@ -7,7 +7,7 @@ The best way to install mudslide is using pip. First, clone the repository
 
 .. code-block:: shell
 
-    $ git clone github.com/smparker/mudslide.git
+    $ git clone https://gitlab.com/team-parker/mudslide.git
     $ cd mudslide
     $ pip install --user -e .
 

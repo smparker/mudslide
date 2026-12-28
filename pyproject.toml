@@ -45,8 +45,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/smparker/mudslide"
-Repository = "https://github.com/smparker/mudslide"
+Homepage = "https://gitlab.com/team-parker/mudslide"
+Repository = "https://gitlab.com/team-parker/mudslide"
 
 [project.scripts]
 mudslide = "mudslide.__main__:main"
