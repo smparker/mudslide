@@ -13,6 +13,27 @@ from ..exceptions import (ComputeError, ConfigurationError, MissingCouplingError
                           MissingForceError)
 
 
+def transform_gradient(dV: np.ndarray, coeff: np.ndarray) -> np.ndarray:
+    r"""Transform the gradient of a Hamiltonian to another basis.
+
+    Computes :math:`\sum_{ij} C_{ip} \nabla_x H_{ij} C_{jq}`. Uses two matrix products,
+    because a single einsum loops over p, q, i, and j all at once.
+
+    Parameters
+    ----------
+    dV : np.ndarray
+        Gradient of the Hamiltonian, shape (ndof, nbasis, nbasis)
+    coeff : np.ndarray
+        Coefficients of the new basis, shape (nbasis, nstates)
+
+    Returns
+    -------
+    np.ndarray
+        Transformed gradient, shape (nstates, nstates, ndof)
+    """
+    return (coeff.T @ dV @ coeff).transpose(1, 2, 0)
+
+
 class ElectronicModel_:
     """Base class for handling electronic structure part of dynamics.
 
@@ -521,8 +542,7 @@ class DiabaticModel_(ElectronicModel_):
     def _compute_force_matrix(self, dV: np.ndarray,
                               coeff: np.ndarray) -> np.ndarray:
         r"""returns :math:`F^\xi{ij} = \langle \phi_i | -\nabla_\xi H | \phi_j\rangle`"""
-        out = -np.einsum("ip,xij,jq->pqx", coeff, dV, coeff)
-        return out
+        return -transform_gradient(dV, coeff)
 
     def _compute_derivative_coupling(self, coeff: np.ndarray, dV: np.ndarray,
                                      energies: np.ndarray) -> np.ndarray:
@@ -537,7 +557,7 @@ class DiabaticModel_(ElectronicModel_):
             return np.zeros([self.nstates, self.nstates, self.ndof],
                             dtype=np.float64)
 
-        out = np.einsum("ip,xij,jq->pqx", coeff, dV, coeff)
+        out = transform_gradient(dV, coeff)
 
         thresh = self.coupling_energy_threshold
         for j in range(self.nstates):
@@ -756,8 +776,7 @@ class AdiabaticModel_(ElectronicModel_):
     def _compute_force_matrix(self, dV: np.ndarray,
                               coeff: np.ndarray) -> np.ndarray:
         r"""returns :math:`F^\xi{ij} = \langle \phi_i | -\nabla_\xi H | \phi_j\rangle`"""
-        out = -np.einsum("ip,xij,jq->pqx", coeff, dV, coeff)
-        return out
+        return -transform_gradient(dV, coeff)
 
     def _compute_derivative_coupling(self, coeff: np.ndarray, dV: np.ndarray,
                                      energies: np.ndarray) -> np.ndarray:
@@ -772,7 +791,7 @@ class AdiabaticModel_(ElectronicModel_):
             return np.zeros([self.nstates, self.nstates, self.ndof],
                             dtype=np.float64)
 
-        out = np.einsum("ip,xij,jq->pqx", coeff, dV, coeff)
+        out = transform_gradient(dV, coeff)
 
         thresh = self.coupling_energy_threshold
         for j in range(self.nstates):
