@@ -2,6 +2,9 @@
 # -*- coding: utf-8 -*-
 """Unit testing for the solvation helpers"""
 
+import importlib.util
+import os
+
 import numpy as np
 import pytest
 
@@ -140,3 +143,38 @@ def test_qmmm_accepts_restraints_on_mm_atoms_only():
     qmmm._mm_model = make([0, 3])
     with pytest.raises(ConfigurationError):
         qmmm.remove_qm_interactions([0, 1, 2])
+
+
+def test_droplet_example_freezes_solute():
+    """The droplet example equilibrates the solvent around the geometry that QM/MM starts from
+
+    QMMM puts the QM atoms at the Turbomole geometry, so if they move while the solvent is
+    equilibrated, the solvent ends up around the wrong geometry.
+    """
+    example = os.path.join(os.path.dirname(__file__), "..", "examples", "qmmm_uracil_droplet")
+    spec = importlib.util.spec_from_file_location("qmmm_droplet",
+                                                  os.path.join(example, "qmmm_droplet.py"))
+    droplet = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(droplet)
+
+    pdb = openmm_app.PDBFile(os.path.join(example, "uracil.pdb"))
+    modeller = openmm_app.Modeller(pdb.topology, pdb.positions)
+    solute = list(range(droplet.NQM))
+    start = positions(modeller)
+    solvate.solvate_sphere(modeller, radius=8.0, center=start.mean(axis=0))
+    before = positions(modeller)
+
+    ff = openmm_app.ForceField('amber14-all.xml', 'amber14/tip3pfb.xml',
+                               os.path.join(example, "uracil.xml"))
+    system = ff.createSystem(modeller.topology,
+                             nonbondedMethod=openmm_app.NoCutoff,
+                             constraints=None,
+                             rigidWater=False,
+                             removeCMMotion=False)
+    modeller.positions = droplet.equilibrate(modeller, system, qm_atoms=solute, nsteps=100)
+    after = positions(modeller)
+
+    assert np.allclose(after[solute], start, atol=1e-5)
+    assert np.abs(after - before)[len(solute):].max() > 0.1  # the solvent did move
+    # the masses in the system used for QM/MM are untouched
+    assert all(system.getParticleMass(i) > 0.0 * unit.dalton for i in solute)

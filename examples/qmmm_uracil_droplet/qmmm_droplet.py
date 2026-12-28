@@ -17,12 +17,16 @@ NQM = 12  # number of QM atoms (uracil)
 def equilibrate(modeller, system, qm_atoms, temperature=300.0, nsteps=4000, dt=0.5):
     """Relax the solvent around the QM molecule with the force field alone
 
-    The QM molecule is held in place with temporary restraints (on a copy of the system), so
-    the solvent adapts to the geometry that the QM/MM calculation will start from. The outer
-    layer is already held by the permanent restraints in `system`. Returns new positions.
+    The QM molecule is frozen at its starting geometry (on a copy of the system), so the
+    solvent adapts to the geometry that the QM/MM calculation will start from. Restraints are
+    not enough for this: uracil.xml has no bonded force constants, so the solvent would pull
+    the molecule out of shape, and QMMM then puts it back at the geometry in `coord`, possibly
+    on top of a water. The outer layer is already held by the permanent restraints in
+    `system`. Returns new positions.
     """
     equil = openmm.XmlSerializer.deserialize(openmm.XmlSerializer.serialize(system))
-    mudslide.solvate.add_position_restraints(equil, modeller.positions, qm_atoms, K_RESTRAINT)
+    for i in qm_atoms:
+        equil.setParticleMass(i, 0.0)  # OpenMM does not move particles without mass
 
     integrator = openmm.LangevinMiddleIntegrator(temperature * unit.kelvin,
                                                  10.0 / unit.picosecond,

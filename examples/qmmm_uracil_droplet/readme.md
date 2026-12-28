@@ -7,14 +7,15 @@ Uracil treated with Turbomole (DFT, PBE-D3/def2-SVP) at the center of a sphere o
    (`mudslide.solvate.solvate_sphere`),
 2. holds the outermost 3 Å of solvent in place with harmonic restraints, which keeps the droplet
    together without periodic boundary conditions (`select_shell`, `add_position_restraints`),
-3. equilibrates the solvent at 300 K with the force field alone, with the QM molecule held fixed,
+3. equilibrates the solvent at 300 K with the force field alone, with the QM molecule frozen at
+   the geometry in `coord`,
 4. computes a QM/MM single point, and
 5. runs 20 steps of Born-Oppenheimer dynamics at 300 K.
 
 The sphere radius, the thickness of the restrained layer, and the restraint force constant are
 set at the top of the script. Center of mass motion and angular momentum are not removed,
-because the restraints exert external forces on the droplet. With about 570 waters (1700 point
-charges), a dynamics step takes a few seconds.
+because the restraints exert external forces on the droplet. With 686 waters (2058 point
+charges), a dynamics step takes about 10 seconds on one core.
 
 ## Input files
 
