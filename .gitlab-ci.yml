@@ -16,6 +16,7 @@ lint:
     - pip install --upgrade pip
     - pip install pytest pytest-cov
     - if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+    - pip install openmm ase
     - pip install -e .
     - pytest --cov=mudslide --cov-report=term-missing
 

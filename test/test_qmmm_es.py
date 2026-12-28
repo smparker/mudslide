@@ -151,27 +151,42 @@ class TestQMMMExcited:
         assert np.allclose(partial._derivative_coupling, dc_ref, atol=1e-4)
 
     def test_short_dynamics(self):
-        qmmm = build_qmmm()
-        X = qmmm._position
-        v = mudslide.math.boltzmann_velocities(qmmm.mass,
-                                               temperature=100.0,
-                                               coords=X,
-                                               seed=1234)
+        """Total energy on S1 is conserved, to second order in the time step
 
-        traj = mudslide.SurfaceHoppingMD(qmmm,
-                                         X,
-                                         v,
-                                         1,
-                                         tracer="yaml",
-                                         dt=0.5 * fs,
-                                         max_steps=3)
-        qmmm.compute(X)
-        E0 = qmmm.hamiltonian[1, 1] + traj.kinetic_energy()
-        traj.simulate()
+        With velocity Verlet, halving the time step cuts the energy error by about four, so
+        the error extrapolated to a time step of zero should vanish. It does not if the forces
+        on the QM atoms are not the gradient of the energy. The MM atoms hardly move in such a
+        short time: test_forces_match_finite_difference covers the forces on them.
+        """
 
-        assert traj.nsteps == 3
-        assert traj.state == 1
-        assert abs(traj.total_energy() - E0) < 5e-3
+        def energy_change(dt, nsteps):
+            qmmm = build_qmmm()
+            X = qmmm._position
+            v = mudslide.math.boltzmann_velocities(qmmm.mass,
+                                                   temperature=100.0,
+                                                   coords=X,
+                                                   seed=1234)
+
+            traj = mudslide.SurfaceHoppingMD(qmmm,
+                                             X,
+                                             v,
+                                             1,
+                                             tracer="yaml",
+                                             dt=dt * fs,
+                                             max_steps=nsteps,
+                                             seed_sequence=1234)
+            qmmm.compute(X)
+            E0 = qmmm.hamiltonian[1, 1] + traj.kinetic_energy()
+            traj.simulate()
+
+            assert traj.nsteps == nsteps
+            assert traj.state == 1
+            return traj.total_energy() - E0
+
+        coarse = energy_change(0.5, 3)
+        fine = energy_change(0.25, 6)
+        assert abs(coarse) < 7e-4
+        assert abs(4.0 * fine - coarse) / 3.0 < 1e-5
 
     def test_clone(self):
         """A clone owns its own Turbomole directory and OpenMM context"""
