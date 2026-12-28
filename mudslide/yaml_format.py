@@ -7,6 +7,15 @@ from typing import Any
 
 import yaml
 
+# The libyaml versions are several times faster, but PyYAML can be built without them
+SafeDumper: Any = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
+SafeLoader: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def safe_load(stream: Any) -> Any:
+    """Load YAML like yaml.safe_load, but with libyaml if it is available."""
+    return yaml.load(stream, Loader=SafeLoader)
+
 
 def _is_numeric(value: object) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
@@ -52,9 +61,9 @@ CompactDumper.add_representer(
     list, _compact_represent_list(yaml.Dumper.represent_list))
 
 
-class CompactSafeDumper(yaml.SafeDumper):
+class CompactSafeDumper(SafeDumper):
     """YAML safe dumper that uses flow style for short lists and numeric lists/trees."""
 
 
 CompactSafeDumper.add_representer(
-    list, _compact_represent_list(yaml.SafeDumper.represent_list))
+    list, _compact_represent_list(SafeDumper.represent_list))

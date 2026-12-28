@@ -22,7 +22,7 @@ from .exceptions import ConfigurationError, MissingDataError
 from .util import find_unique_name, is_string
 from .math import RollingAverage
 from .version import __version__
-from .yaml_format import CompactSafeDumper
+from .yaml_format import CompactSafeDumper, safe_load
 
 _COMPRESSORS = {
     "gzip": (gzip, ".gz"),
@@ -430,7 +430,7 @@ class YAMLTrace(Trace_):
             self.write_main_log()
         else:
             with open(load_main_log, "r", encoding='utf-8') as f:
-                logdata = yaml.safe_load(f)
+                logdata = safe_load(f)
 
             self.location = os.path.dirname(load_main_log)
             self.unique_name = logdata["name"]
@@ -451,7 +451,7 @@ class YAMLTrace(Trace_):
             with open(os.path.join(self.location, self.active_logfile),
                       "r",
                       encoding='utf-8') as f:
-                activelog = yaml.safe_load(f)
+                activelog = safe_load(f)
                 self.active_logsize = len(activelog)
             self.logsize = self.log_pitch * (self.nlogs -
                                              1) + self.active_logsize
@@ -617,7 +617,7 @@ class YAMLTrace(Trace_):
     def __iter__(self) -> Iterator:
         for log in (os.path.join(self.location, l) for l in self.logfiles):
             with _open_log(log, "rt") as f:
-                chunk = yaml.safe_load(f)
+                chunk = safe_load(f)
                 for i in chunk:
                     yield self.form_data(i)
 
@@ -633,7 +633,7 @@ class YAMLTrace(Trace_):
         target_snap = i - target_log * self.log_pitch
         with _open_log(os.path.join(self.location, self.logfiles[target_log]),
                        "rt") as f:
-            chunk = yaml.safe_load(f)
+            chunk = safe_load(f)
             return self.form_data(chunk[target_snap])
 
     def __len__(self) -> int:
@@ -644,7 +644,7 @@ class YAMLTrace(Trace_):
         with open(os.path.join(self.location, self.main_log),
                   "r",
                   encoding='utf-8') as f:
-            info = yaml.safe_load(f)
+            info = safe_load(f)
 
             return {
                 "hops": info["hops"],
