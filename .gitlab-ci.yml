@@ -43,3 +43,16 @@ test-3.14:
 test-3.15:
   <<: *test_template
   image: python:3.15
+
+# YuccaModel with a release of yucca: its image has the Python module
+test-yucca:
+  stage: test
+  image: registry.gitlab.com/team-parker/yucca:v0.7.0
+  script:
+    # pip installs only into a virtual environment; this one also has the image's numpy and pytest
+    - python3 -m venv --system-site-packages /tmp/venv
+    - . /tmp/venv/bin/activate
+    - pip install -e .
+    # without the module the tests would be skipped, not fail
+    - python3 -c "import yucca"
+    - python3 -m pytest test/test_yucca.py
