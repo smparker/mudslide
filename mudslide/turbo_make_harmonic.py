@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 import argparse
-import sys
 
 import numpy as np
 
@@ -15,6 +14,7 @@ from .exceptions import ExternalCodeError
 from .models.turbomole_model import TurboControl, turbomole_is_installed_or_prefixed
 from .models.harmonic_model import HarmonicModel
 from .units import amu
+from .util import open_output
 from .version import get_version_info
 
 
@@ -63,9 +63,8 @@ def add_make_harmonic_arguments(parser: Any) -> None:
                         help="Where to write harmonic model as a json output")
     parser.add_argument("-o",
                         "--output",
-                        default=sys.stdout,
-                        type=argparse.FileType('w'),
-                        help="Where to print output")
+                        default="-",
+                        help="Where to print output, - for standard output")
 
 
 
@@ -110,7 +109,8 @@ def make_harmonic_wrapper(args: Any) -> None:
     None
         Executes the make_harmonic command
     """
-    make_harmonic_main(args.control, args.model_dest, args.output)
+    with open_output(args.output) as output:
+        make_harmonic_main(args.control, args.model_dest, output)
 
 
 

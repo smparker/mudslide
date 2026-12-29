@@ -97,7 +97,7 @@ class TestMudCLI:
         assert control == "some/control"
         assert model_dest == "model.json"
         assert output.name == str(outfile)
-        output.close()
+        assert output.closed
 
     def test_debug_flag_accepted(self):
         """Test that -d/--debug flag is accepted"""
