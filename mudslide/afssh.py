@@ -530,12 +530,12 @@ class AugmentedFSSH(SurfaceHoppingMD):
             return np.array([electronics.force(i) for i in states
                             ]) - self.force(electronics)
 
-        populations = np.real(np.diag(self.rho)).reshape([-1, 1])
+        populations: np.ndarray = np.real(np.diag(self.rho)).reshape([-1, 1])
         last_F = relative_forces(last_electronics) * populations
         this_F = weights @ relative_forces(this_electronics) * populations
 
-        R = np.real(self.delR[:, states, states]).T
-        P = np.real(self.delP[:, states, states]).T
+        R: np.ndarray = np.real(self.delR[:, states, states]).T
+        P: np.ndarray = np.real(self.delP[:, states, states]).T
         R = R + (P + 0.5 * last_F * dt) * inv_mass * dt
         P = P + 0.5 * (last_F + this_F) * dt
 
@@ -592,8 +592,8 @@ class AugmentedFSSH(SurfaceHoppingMD):
             Relative delR, delP, and forces, each with shape (nstates, ndof).
         """
         states = range(self.model.nstates)
-        R = np.real(self.delR[:, states, states]).T
-        P = np.real(self.delP[:, states, states]).T
+        R: np.ndarray = np.real(self.delR[:, states, states]).T
+        P: np.ndarray = np.real(self.delP[:, states, states]).T
         F = np.array([electronics.force(i) for i in states])
         return R - R[self.state], P - P[self.state], F - F[self.state]
 
@@ -683,7 +683,7 @@ class AugmentedFSSH(SurfaceHoppingMD):
             Index of state to remove.
         """
         active = self.state
-        populations = np.real(np.diag(self.rho))
+        populations: np.ndarray = np.real(np.diag(self.rho))
         scale = np.ones(self.model.nstates)
         scale[active] = np.sqrt(1.0 + populations[removed] / populations[active])
         scale[removed] = 0.0
