@@ -3,9 +3,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import sys
-from typing import Any
+from typing import Any, ContextManager, TextIO
 
 import numpy as np
 
@@ -55,6 +56,24 @@ def find_unique_name(name: str,
         if not os.path.exists(os.path.join(location, out_yaml)):
             return out
     raise FileExistsError(f"No unique name could be made from base {name}.")
+
+
+def open_output(name: str) -> ContextManager[TextIO]:
+    """Open the file that a command writes its output to, for use in a with statement.
+
+    Parameters
+    ----------
+    name : str
+        Name of the file, or "-" for standard output, which stays open.
+
+    Returns
+    -------
+    ContextManager[TextIO]
+        The open file, or standard output.
+    """
+    if name == "-":
+        return contextlib.nullcontext(sys.stdout)
+    return open(name, "w", encoding="utf-8")
 
 
 

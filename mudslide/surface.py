@@ -6,13 +6,13 @@ from __future__ import annotations
 from typing import Any, List, TYPE_CHECKING
 
 import argparse
-import sys
 
 import numpy as np
 from numpy.typing import ArrayLike
 
 from .exceptions import ConfigurationError
 from .models.scattering_models import scattering_models as models
+from .util import open_output
 from .version import get_version_info
 
 if TYPE_CHECKING:
@@ -65,9 +65,8 @@ def add_surface_arguments(parser: Any) -> None:
                         help="reference point for multi-dimensional models")
     parser.add_argument('-o',
                         '--output',
-                        default=sys.stdout,
-                        type=argparse.FileType('w'),
-                        help="output file")
+                        default="-",
+                        help="output file, or - for standard output")
 
 
 def surface_wrapper(args: Any) -> None:
@@ -76,12 +75,13 @@ def surface_wrapper(args: Any) -> None:
     This function is called by the main function, and is used to wrap the
     surface function so that it can be called by the subcommand interface.
     """
-    surface_main(args.model,
-                 args.range,
-                 args.n,
-                 args.scan_dimension,
-                 args.x0,
-                 output=args.output)
+    with open_output(args.output) as output:
+        surface_main(args.model,
+                     args.range,
+                     args.n,
+                     args.scan_dimension,
+                     args.x0,
+                     output=output)
 
 
 def main(argv: List[str] | None = None) -> None:
